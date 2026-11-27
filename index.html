@@ -479,6 +479,18 @@
     background: var(--surface-2); border-left: 3px solid var(--accent);
     padding: 10px 14px; border-radius: 6px; font-size: 12px; color: var(--text-dim); margin-bottom: 18px;
   }
+  /* Bloc dictée */
+  .dictee-bloc {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px; margin-bottom: 18px;
+  }
+  .dictee-bloc label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .dictee-zone {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 12px; border-radius: 7px; font-size: 14px; resize: vertical; font-family: inherit; margin-bottom: 10px;
+  }
+  .dictee-zone:focus { outline: none; border-color: var(--accent); }
+  .dictee-btn { width: 100%; }
 
   .config-warning {
     background: #3a2a1a; border: 1px solid #6b4a2a; color: #e0b07a;
@@ -675,6 +687,15 @@
     <div class="hint">
       Format par catégorie : <strong>quantité x calibre + code</strong>, séparés par un espace. Exemple : <code>4x48 En3 2x12 En2</code>
     </div>
+
+    <!-- Dictée : on tape dans le champ puis on dicte avec le micro du clavier, puis "Analyser" -->
+    <div class="dictee-bloc">
+      <label>🎤 Dictée rapide (optionnel)</label>
+      <textarea id="f_dictee" class="dictee-zone" rows="2"
+        placeholder="Touchez ici puis dictez avec le micro du clavier. Ex : Poissonnerie du Port, 4 fois 48 étoiles 3, 2 fois 96 baby"></textarea>
+      <button type="button" class="btn dictee-btn" onclick="analyserDictee()">Analyser la dictée</button>
+    </div>
+
     <div class="grid2">
       <div class="field"><label>Camion</label>
         <select id="f_camion" class="select-camion">
@@ -1783,9 +1804,71 @@
     return morceaux.join(" ");
   }
 
+  // --- Analyse la dictée et remplit les menus de la commande ---
+  function analyserDictee() {
+    let t = document.getElementById("f_dictee").value.toLowerCase()
+      .normalize("NFD").replace(/[̀-ͯ]/g, "");
+    if (!t.trim()) { alert("Dicte d'abord une commande dans le champ."); return; }
+    // "fois" -> x, "kilo(s)" -> kg
+    t = t.replace(/\bfois\b/g, "x").replace(/\bkilos?\b/g, "kg");
+
+    // Client = tout ce qui précède le premier chiffre
+    const debut = t.search(/\d/);
+    if (debut > 0) {
+      const client = t.slice(0, debut).replace(/[,.\s]+$/, "").trim()
+        .replace(/\b\w/g, l => l.toUpperCase());
+      if (client) document.getElementById("f_client").value = client;
+    }
+
+    // Catégories reconnues (avec fautes de diction courantes)
+    const cats = {
+      etoile:"etoiles", etoiles:"etoiles", baby:"baby", bebe:"baby",
+      kys:"kys", kiss:"kys", kise:"kys", fine:"fines", fines:"fines",
+      easy:"easy", izy:"easy", coffret:"coffrets", coffrets:"coffrets"
+    };
+    const prefixes = { etoiles:"En", kys:"K", fines:"F" };
+
+    // Réinitialise les champs texte libre qui vont être remplis par la dictée
+    const videesTexte = new Set();
+    const videesLignes = new Set();
+
+    // motif : quantité x calibre (kg?) catégorie (numéro?)
+    const re = /(\d+)\s*x\s*(\d+)\s*(kg)?\s*(etoiles?|baby|bebe|kys|kiss|kise|fines?|easy|izy|coffrets?)\s*(\d)?/g;
+    let m, trouve = 0;
+    while ((m = re.exec(t))) {
+      const cat = cats[m[4]];
+      if (!cat) continue;
+      const calibre = m[3] ? m[2] + "kg" : m[2];
+      const num = m[5] || "";
+      trouve++;
+
+      if (cat === "easy" || cat === "coffrets") {
+        // Champs texte libre
+        const champ = document.getElementById("f_" + cat);
+        if (!videesTexte.has(cat)) { champ.value = ""; videesTexte.add(cat); }
+        let code = "";
+        if (cat === "easy") code = " Easy" + (num || "2");
+        if (cat === "coffrets") code = " Coffrets";
+        champ.value = (champ.value + " " + m[1] + "x" + calibre + code).trim();
+        continue;
+      }
+
+      // Catégories structurées (étoiles, baby, kys, fines)
+      if (!videesLignes.has(cat)) { document.getElementById("lignes_" + cat).innerHTML = ""; videesLignes.add(cat); }
+      const code = prefixes[cat] ? prefixes[cat] + (num || "1") : null;
+      ajouterLigne(cat, { qte: m[1], calibre: calibre, code: code });
+    }
+
+    if (trouve === 0) {
+      alert("Aucun produit reconnu. Dis par exemple : « 4 fois 48 étoiles 3 ».");
+    }
+  }
+
   function ouvrirModaleCommande() {
     if (!db) { alert("Firebase n'est pas connecté."); return; }
     document.getElementById("overlayCommande").classList.add("open");
+    // Vide le champ de dictée
+    const fd = document.getElementById("f_dictee"); if (fd) fd.value = "";
     // Réinitialise les champs simples
     ["client","easy","coffrets","cadeaux"].forEach(f => document.getElementById("f_"+f).value = "");
     document.getElementById("f_camion").value = "";
