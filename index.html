@@ -75,6 +75,23 @@
     margin: 0 20px 40px; border: 1px solid var(--border); border-radius: 10px;
     overflow: auto; max-height: calc(100vh - 210px);
   }
+  /* ---- Page Clients ---- */
+  .clients-wrap {
+    margin: 0 20px 40px; border: 1px solid var(--border); border-radius: 10px;
+    overflow: auto; max-height: calc(100vh - 210px);
+  }
+  .client-ligne {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 16px; border-bottom: 1px solid var(--border); font-size: 14px;
+  }
+  .client-ligne:last-child { border-bottom: none; }
+  .client-ligne:hover { background: var(--surface); }
+  .client-nom { font-weight: 600; }
+  .client-suppr {
+    background: transparent; border: none; color: var(--text-dim); cursor: pointer;
+    padding: 4px 8px; border-radius: 5px; font-size: 15px;
+  }
+  .client-suppr:hover { background: #3a1d1a; color: var(--danger); }
   #tableUsers { width: 100%; border-collapse: collapse; min-width: 700px; }
   .badge-statut {
     display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 10px;
@@ -565,6 +582,7 @@
   <button class="tab active" id="tabBtnCommandes" onclick="afficherPage('commandes')">Commandes</button>
   <button class="tab" id="tabBtnTotaux" onclick="afficherPage('totaux')">Totaux ventes</button>
   <button class="tab" id="tabBtnStock" onclick="afficherPage('stock')">Stock bourriches <span class="badge" id="stockBadge" style="display:none;">0</span></button>
+  <button class="tab" id="tabBtnClients" onclick="afficherPage('clients')" style="display:none;">Clients</button>
   <button class="tab" id="tabBtnUsers" onclick="afficherPage('users')" style="display:none;">Utilisateurs <span class="badge" id="usersBadge" style="display:none;">0</span></button>
 </nav>
 
@@ -653,6 +671,22 @@
   </div>
 </div>
 
+<!-- ================= PAGE CLIENTS ================= -->
+<div class="page" id="pageClients">
+  <div class="toolbar">
+    <input class="search" id="newClient" placeholder="Nom du nouveau client…" onkeydown="if(event.key==='Enter')ajouterClient()">
+    <button class="btn" onclick="ajouterClient()">+ Ajouter</button>
+    <input class="search" id="searchClient" placeholder="Rechercher…" oninput="rendreClients()">
+    <span class="count" id="countClients"></span>
+  </div>
+  <div class="clients-wrap" id="clientsWrap"></div>
+  <div class="empty" id="emptyClients" style="display:none;">
+    <h3>Aucun client</h3>
+    <p>Ajoute un client ci-dessus, ou importe la liste de départ.</p>
+    <button class="btn" style="margin-top:12px;" onclick="importerClientsDefaut()">Importer la liste de départ</button>
+  </div>
+</div>
+
 <!-- ================= PAGE UTILISATEURS (admins) ================= -->
 <div class="page" id="pageUsers">
   <div class="toolbar">
@@ -698,7 +732,10 @@
           <option value="3,5-LIVRAISON">3,5-LIVRAISON</option>
         </select>
       </div>
-      <div class="field"><label>Client</label><input id="f_client" placeholder="A L'Eau Poisson"></div>
+      <div class="field"><label>Client</label>
+        <input id="f_client" list="liste_clients" placeholder="Tape ou choisis un client" autocomplete="off">
+        <datalist id="liste_clients"></datalist>
+      </div>
     </div>
     <div class="field">
       <label class="cat-label"><span class="cat-chip" style="background:var(--c-etoiles)"></span> Étoiles</label>
@@ -881,6 +918,8 @@
   let utilisateurs = {};       // { uid: {email, statut, role, ...} }
   let utilisateurCourant = null; // fiche du user connecté
   let ecouteUtilisateurs = false;
+  let clientsListe = {};       // { slug: {nom} }
+  let amorçageClientsFait = false;
 
   // --- Init Firebase ---
   function initFirebase() {
@@ -952,8 +991,10 @@
       // Accès accordé
       document.getElementById("pendingScreen").style.display = "none";
       document.getElementById("appContent").style.display = "block";
-      // Onglet Utilisateurs visible seulement pour les admins
-      document.getElementById("tabBtnUsers").style.display = (u.role === "admin") ? "inline-block" : "none";
+      // Onglets Utilisateurs et Clients visibles seulement pour les admins
+      const estAdmin = (u.role === "admin");
+      document.getElementById("tabBtnUsers").style.display = estAdmin ? "inline-block" : "none";
+      document.getElementById("tabBtnClients").style.display = estAdmin ? "inline-block" : "none";
       if (!ecouteActive) { ecouter(); ecouteActive = true; }
       if (u.role === "admin" && !ecouteUtilisateurs) { ecouterUtilisateurs(); ecouteUtilisateurs = true; }
     } else {
@@ -1088,6 +1129,18 @@
       rendreStock();
     });
 
+    // --- Clients : liste partagée (déroulante de la commande + onglet Clients) ---
+    db.ref("clients").on("value", (snap) => {
+      clientsListe = snap.val() || {};
+      majDatalistClients();
+      rendreClients();
+      // Amorçage : si le nœud n'a jamais existé, on remplit avec la liste de départ (une seule fois)
+      if (snap.val() === null && !amorçageClientsFait) {
+        amorçageClientsFait = true;
+        importerClientsDefaut(true);
+      }
+    });
+
     // --- Statut de connexion réel (fiable avec le wifi des tablettes) ---
     db.ref(".info/connected").on("value", (snap) => {
       if (snap.val() === true) setStatus(true, "En direct");
@@ -1099,6 +1152,146 @@
     document.getElementById("statusDot").className = "dot " + (ok ? "live" : "off");
     document.getElementById("statusText").textContent = txt;
   }
+  const CLIENTS_DEFAUT = [
+    "Swlt 1985 Distri", "Swlt 4 Elements", "4,C", "A L'Eau Poisson",
+    "A L'Eau Poisson FT21", "A L'eau Poisson FT31", "Acquachiara", "Actalia",
+    "Adri", "Alizés Fine food", "Arias Rubio", "Aropesca",
+    "Astoux & B", "Atelier Iode", "Azul Rooftop", "Bagatelle",
+    "Balvia B", "Balvia RD", "Balvia V", "Barque Bleue",
+    "Bidfood", "Bistrot Loudet", "Boniface", "Bonne mer",
+    "Boucherie des Gourmets", "Boucherie Gauloise", "Bowling Rouergue", "Burgundy Lounge",
+    "C'Galice", "Café L'Annexe", "Café Pereire S.A", "Caggianelli",
+    "Cap Marée Atlantique", "Cap Océan / Victoria", "Capitaine Morgan", "Cellerier",
+    "Chefs Partner", "Chez Marcelle", "Cieslak Michel", "Ciestale",
+    "Copromar", "Coquillages du Large", "Corbas", "Corsaire Morgat",
+    "Corse Marée", "Cote cuisine", "Criée Bléroise", "D. Boulogne / mer",
+    "D. Pav", "DCLS s.r.o", "DELEEV", "Demarne",
+    "Deton", "Deton Bami", "Deton Ittica Giosue", "Deton Pregis",
+    "Deton Viviani", "E.M.C", "Enlévement", "Epi Bauloise",
+    "Epic Pavie", "Erma SRL", "Faubourg Marée", "Festival interceltique",
+    "Fiala Marée", "Fidéco", "Fjord food", "FM host SL",
+    "Friulpesca SRL", "Galette CAFE", "Gannat 2c", "Homard Parisien",
+    "Homard Toqueville", "Huîtres Richeux", "J M SOULARD", "Keraroc",
+    "Keryvonne", "Koch Staff", "Koch-Stoff Euler", "L'écailler Cypriannais",
+    "L'Ecailler du Port", "L'Ecaillerie", "La Cabane à jo", "La Cabane du Payre",
+    "La Calypso", "La cantine", "La cave Glouglou", "La Degust",
+    "La Fine Equipe", "La Marée Havraise", "La Mascotte", "La Pêche de Nathan",
+    "La Piriacaise", "La Poissonnerie", "La potinière Carnac", "La Provencale",
+    "La Table de Roland", "Larmor Distribution", "Laurent D", "Le Bouillon",
+    "Le Cabanon", "Le Cabanon de L'écailler", "Le Chantier SAS", "Le comptoir Pêche Iode",
+    "Le Cormoran", "Le delas", "Le Gourmet de Paris", "Le Grand Bleu",
+    "Le Loup Le Homard & La C", "Le Notre SAS", "Le Vivier", "Lebeau Neau",
+    "Leclerc Douarnenez", "Leclerc Lanester", "Leclerc Levallois Perret", "Leclerc Pont Labbé",
+    "Leclerc Vannes", "Leman à L'océan", "Leporé Maré Spa", "Les Garçons du Port",
+    "Les Merluchons", "Livraison", "Lobster", "Louna",
+    "Maelito", "Mare e Monti", "Marée Toulousaine", "Margain B",
+    "Margain Marée", "Market Chain Europe", "MB Poissonnerie", "Médit Marée",
+    "O de la Dune", "O Plaisir des sens", "Ostréico", "Oyster Bar",
+    "Oyster Oasis", "P.cétoise", "Paris 90", "Paris Gastronomy Distri",
+    "Pêcherie Atlantique", "Pêcherie Celtiques", "Pêcherie Cettoise", "Pédro SRL",
+    "Pépone", "Pierrot Coquillages", "Poisson La côte", "Poissonnerie De la Côte",
+    "Poissonnerie de Passy", "Poissonnerie des Halles", "Poissonnerie Landemaine", "Poissonnerie Normande",
+    "Poissonnerie Smith", "RAL Distri", "Reamar SRL", "Swlt Relais Louis 13",
+    "Relais B Loiseau", "Restaurant Marly", "Restaurant S.R.L", "Resto du Coeur",
+    "Richeux", "Run Cook", "Sarl de Marin", "Sarl Dima",
+    "Sarl MAYERREAU", "Sarl Pêcheur Créançais", "SAS Miaudet", "SAS P.F",
+    "Scapp Beuron", "Scapp Corbas", "Scapp FT31", "Scapp FT33",
+    "Scapp FT53", "Scapp FT62", "Scapp FT83", "Scapp poissonnerie Corail",
+    "Scea Cheminant", "Sobomar Atlantique", "Swlt Sofaquo", "Ste Vannetaise",
+    "Super U Arradon", "Super U Auray", "Super U Belz", "Super U Camaret",
+    "Super U Plouharnel", "SWLT Lazarre", "SWLT Prunier", "Sylvain Chagneau",
+    "Table Bergerie", "Tocqueville Marée", "Toute la Marée", "Tulsa",
+    "TY Huîtres", "Ultra Marine", "Ummar Sp z.o.o", "Villa Carafa",
+    "Viviers St Co", "Scapp Gannat", "Scapp FT21", "Bellor",
+    "Scapp FT84", "A L'Eau Poisson FT84", "Marly", "Scapp Fargier",
+    "Promocash Nevers-louna", "SWLT Passy", "Vence", "Epicerie Bauloise",
+    "Rigaill Marée", "Scapp BT29", "SWLT Laurent D.", "4 Eléments",
+    "Le Tréport", "Cave Opéra Bacchus", "Gioiso", "Santa Cristina D'Aro",
+    "Leclerc Quimperlé", "Scapp Narbonne", "V. St Co S. Cousin", "L'écaillerie Biarritz",
+    "Pyla / mer", "Balvia Panama", "A L'Eau P. FT84 Lizzy", "Scapp Corbas Lachenal",
+    "A L'Eau P. FT84 Sanary", "A L'Eau P. FT31 au féminin", "A L'Eau P. FT31 Montauban", "Scapp Gannat Landry",
+    "A L'Eau FT21 P. Adeline", "Scapp beuron Mer & F", "ScappFT21 Au phil marées", "ScappFT31 Ingrid",
+    "ScappFT84 Léonie", "Scapp C. Durand", "Scapp G. Richesse Mer", "Scapp C. Marie & Do",
+    "Swlt Nadia", "La corniche", "Scapp F. Poissonnerie des Halles", "Ker Croc",
+    "Swlt La Mascotte", "Scapp B. Kaidouchi", "Scapp FT31 Decker", "Scapp B. Bouillaseb",
+    "Scapp FT62 poi by Espadon", "Scapp C. Le Lamparo", "Scapp FT83 Pêcherie Rivièra", "Scapp BT29 Océan Gourmand",
+  ];
+  // ======================================================
+  //  CLIENTS (liste partagée)
+  // ======================================================
+  function slugClient(nom) {
+    return String(nom).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/_+/g, "_");
+  }
+
+  // Remplit la liste déroulante (datalist) du champ Client de la commande
+  function majDatalistClients() {
+    const dl = document.getElementById("liste_clients");
+    if (!dl) return;
+    const noms = Object.values(clientsListe).map(c => c.nom).sort((a, b) => a.localeCompare(b, "fr"));
+    dl.innerHTML = noms.map(n => `<option value="${n.replace(/"/g, "&quot;")}"></option>`).join("");
+  }
+
+  // Affiche la liste des clients dans l'onglet Clients (alphabétique, avec suppression)
+  function rendreClients() {
+    const wrap = document.getElementById("clientsWrap");
+    if (!wrap) return;
+    const filtre = (document.getElementById("searchClient").value || "").toLowerCase().trim();
+    let liste = Object.entries(clientsListe)
+      .map(([slug, c]) => ({ slug, nom: c.nom }))
+      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    if (filtre) liste = liste.filter(c => c.nom.toLowerCase().includes(filtre));
+
+    document.getElementById("emptyClients").style.display = Object.keys(clientsListe).length ? "none" : "block";
+    document.getElementById("countClients").textContent =
+      liste.length + (liste.length > 1 ? " clients" : " client");
+
+    wrap.innerHTML = "";
+    for (const c of liste) {
+      const d = document.createElement("div");
+      d.className = "client-ligne";
+      d.innerHTML = `<span class="client-nom">${esc(c.nom)}</span>
+        <button class="client-suppr" title="Supprimer" onclick="supprimerClient('${c.slug}')">✕</button>`;
+      wrap.appendChild(d);
+    }
+  }
+
+  function ajouterClient() {
+    if (!db) { alert("Firebase n'est pas connecté."); return; }
+    const champ = document.getElementById("newClient");
+    const nom = champ.value.trim();
+    if (!nom) return;
+    const slug = slugClient(nom);
+    if (!slug) { alert("Nom invalide."); return; }
+    if (clientsListe[slug]) { alert("Ce client existe déjà."); return; }
+    db.ref("clients/" + slug).set({ nom: nom });
+    champ.value = "";
+    champ.focus();
+  }
+
+  function supprimerClient(slug) {
+    const c = clientsListe[slug];
+    const nom = c ? c.nom : "ce client";
+    if (confirm(`Supprimer le client "${nom}" ?`)) {
+      db.ref("clients/" + slug).remove();
+    }
+  }
+
+  // Importe la liste de départ (amorce = appel automatique silencieux au premier lancement)
+  function importerClientsDefaut(amorce) {
+    if (!db) { if (!amorce) alert("Firebase n'est pas connecté."); return; }
+    if (!amorce && !confirm("Importer la liste de départ (" + CLIENTS_DEFAUT.length + " clients) ? Les clients déjà présents ne sont pas dupliqués.")) return;
+    const updates = {};
+    CLIENTS_DEFAUT.forEach(nom => {
+      const slug = slugClient(nom);
+      if (slug) updates["clients/" + slug] = { nom: nom };
+    });
+    db.ref().update(updates).catch(err => {
+      if (!amorce) alert("Erreur lors de l'import : " + err.message);
+      console.error(err);
+    });
+  }
+
 
   // ======================================================
   //  GESTION DES UTILISATEURS (admins)
@@ -1189,12 +1382,15 @@
     document.getElementById("pageCommandes").classList.toggle("active", p === "commandes");
     document.getElementById("pageTotaux").classList.toggle("active", p === "totaux");
     document.getElementById("pageStock").classList.toggle("active", p === "stock");
+    document.getElementById("pageClients").classList.toggle("active", p === "clients");
     document.getElementById("pageUsers").classList.toggle("active", p === "users");
     document.getElementById("tabBtnCommandes").classList.toggle("active", p === "commandes");
     document.getElementById("tabBtnTotaux").classList.toggle("active", p === "totaux");
     document.getElementById("tabBtnStock").classList.toggle("active", p === "stock");
+    document.getElementById("tabBtnClients").classList.toggle("active", p === "clients");
     document.getElementById("tabBtnUsers").classList.toggle("active", p === "users");
     if (p === "totaux") rendreTotaux();
+    if (p === "clients") rendreClients();
   }
 
   // ======================================================
