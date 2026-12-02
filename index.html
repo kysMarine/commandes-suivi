@@ -103,6 +103,7 @@
     display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 10px; border-radius: 10px;
   }
   .badge-role.admin { background: #2d2540; color: #b89ce0; }
+  .badge-role.responsable { background: #1a2f3a; color: #7ab8d8; }
   .badge-role.employe { background: var(--surface-2); color: var(--text-dim); }
   .user-actions { white-space: nowrap; }
   .user-actions .btn-mini {
@@ -993,8 +994,9 @@
       document.getElementById("appContent").style.display = "block";
       // Onglets Utilisateurs et Clients visibles seulement pour les admins
       const estAdmin = (u.role === "admin");
+      const peutGererClients = (u.role === "admin" || u.role === "responsable");
       document.getElementById("tabBtnUsers").style.display = estAdmin ? "inline-block" : "none";
-      document.getElementById("tabBtnClients").style.display = estAdmin ? "inline-block" : "none";
+      document.getElementById("tabBtnClients").style.display = peutGererClients ? "inline-block" : "none";
       if (!ecouteActive) { ecouter(); ecouteActive = true; }
       if (u.role === "admin" && !ecouteUtilisateurs) { ecouterUtilisateurs(); ecouteUtilisateurs = true; }
     } else {
@@ -1328,9 +1330,9 @@
       const badgeStatut = u.statut === "valide"
         ? '<span class="badge-statut valide">Validé</span>'
         : '<span class="badge-statut attente">En attente</span>';
-      const badgeRole = u.role === "admin"
-        ? '<span class="badge-role admin">Admin</span>'
-        : '<span class="badge-role employe">Employé</span>';
+      const roleLibelles = { admin: "Admin", responsable: "Responsable", employe: "Employé" };
+      const roleClasse = (u.role === "admin" || u.role === "responsable") ? u.role : "employe";
+      const badgeRole = `<span class="badge-role ${roleClasse}">${roleLibelles[roleClasse]}</span>`;
 
       // Actions (désactivées sur soi-même pour éviter de se bloquer)
       let actions = "";
@@ -1340,11 +1342,12 @@
         if (u.statut === "en_attente") {
           actions += `<button class="btn-mini valider" onclick="validerUser('${u.uid}')">Valider</button>`;
         }
-        if (u.role === "admin") {
-          actions += `<button class="btn-mini" onclick="changerRole('${u.uid}','employe')">Retirer admin</button>`;
-        } else {
-          actions += `<button class="btn-mini" onclick="changerRole('${u.uid}','admin')">Passer admin</button>`;
-        }
+        // Un bouton par rôle que l'utilisateur n'a PAS déjà
+        ["employe", "responsable", "admin"].forEach(r => {
+          if (roleClasse !== r) {
+            actions += `<button class="btn-mini" onclick="changerRole('${u.uid}','${r}')">→ ${roleLibelles[r]}</button>`;
+          }
+        });
         actions += `<button class="btn-mini suppr" onclick="supprimerUser('${u.uid}','${esc(u.email)}')">Supprimer</button>`;
       }
 
@@ -1365,8 +1368,8 @@
 
   function changerRole(uid, role) {
     const u = utilisateurs[uid];
-    const verbe = role === "admin" ? "passer ADMIN" : "retirer les droits admin de";
-    if (confirm(`Voulez-vous ${verbe} ${u ? u.email : "ce compte"} ?`)) {
+    const libelles = { admin: "Admin", responsable: "Responsable", employe: "Employé" };
+    if (confirm(`Passer ${u ? u.email : "ce compte"} en « ${libelles[role] || role} » ?`)) {
       db.ref("utilisateurs/" + uid + "/role").set(role);
     }
   }
