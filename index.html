@@ -489,6 +489,22 @@
   .options-commande { display: flex; gap: 20px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
   .checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); cursor: pointer; user-select: none; }
   .checkbox-label input { width: 17px; height: 17px; cursor: pointer; accent-color: var(--accent); }
+  /* Ligne de rajout : contour pointillé rouge animé (pour ne pas le rater) */
+  @keyframes rajoutPulse {
+    0%, 100% { background: rgba(196,86,79,0.08); }
+    50%      { background: rgba(196,86,79,0.28); }
+  }
+  tr.rajout td {
+    border-top: 2px dashed var(--danger);
+    border-bottom: 2px dashed var(--danger);
+    animation: rajoutPulse 1.1s ease-in-out infinite;
+  }
+  tr.rajout td:first-child { border-left: 2px dashed var(--danger); }
+  tr.rajout td:last-child  { border-right: 2px dashed var(--danger); }
+  @media (prefers-reduced-motion: reduce) {
+    tr.rajout td { animation: none; background: rgba(196,86,79,0.15); }
+  }
+
   /* Tags à côté du nom client */
   .rajout-tag {
     display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 4px;
@@ -1824,6 +1840,7 @@
       const tr = document.createElement("tr");
       const tagRajout = c.rajout ? '<span class="rajout-tag">rajout</span>' : '';
       const tagBelle = c.belle ? '<span class="belle-tag">Belle sélection</span>' : '';
+      if (c.rajout) tr.classList.add("rajout"); // contour pointillé rouge animé
       const checks = c.checks || {};
 
       // Client complet = tous ses produits remplis sont cochés (calculé pour toutes les vues)
@@ -1913,7 +1930,6 @@
 
   function tagSource(src) {
     if (src === "telegram") return '<span class="src-tag src-telegram">TG</span>';
-    if (src === "manuel") return '<span class="src-tag src-manuel">manuel</span>';
     return "";
   }
 
