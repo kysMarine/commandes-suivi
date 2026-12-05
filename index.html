@@ -1840,13 +1840,14 @@
       const tr = document.createElement("tr");
       const tagRajout = c.rajout ? '<span class="rajout-tag">rajout</span>' : '';
       const tagBelle = c.belle ? '<span class="belle-tag">Belle sélection</span>' : '';
-      if (c.rajout) tr.classList.add("rajout"); // contour pointillé rouge animé
       const checks = c.checks || {};
 
       // Client complet = tous ses produits remplis sont cochés (calculé pour toutes les vues)
       const prodsRemplis = CATEGORIES.filter(cat => c[cat] && String(c[cat]).trim().length > 0);
       const tousCoches = prodsRemplis.length > 0 && prodsRemplis.every(cat => checks[cat]);
       if (tousCoches) tr.classList.add("ligne-validee"); // ligne verte dans toutes les vues
+      // Contour rouge animé seulement tant que le rajout n'est PAS validé
+      if (c.rajout && !tousCoches) tr.classList.add("rajout");
 
       let cells = "";
 
