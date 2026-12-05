@@ -523,6 +523,26 @@
     margin-left: 6px; vertical-align: middle; background: #173a3a; color: #4ad4d4;
     text-transform: uppercase; letter-spacing: 0.3px; font-weight: 700;
   }
+  /* Lots alternés (blanc / gris) pour les cellules à plusieurs références */
+  .lot-a { color: var(--text); }
+  .lot-b { color: var(--text-dim); }
+  /* Menu déroulant Camion dans le tableau Commandes */
+  .select-camion-cell {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; max-width: 160px;
+  }
+  .select-camion-cell:focus { outline: none; border-color: var(--accent); }
+  /* Client éditable + contrôle belle sélection */
+  .client-edit { outline: none; cursor: text; }
+  .client-edit:focus { background: var(--surface-2); border-radius: 3px; box-shadow: 0 0 0 2px var(--accent); }
+  .client-meta { white-space: nowrap; }
+  .belle-toggle { cursor: pointer; }
+  .belle-ajout {
+    display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 4px; margin-left: 6px;
+    vertical-align: middle; background: var(--surface-2); color: var(--text-dim);
+    border: 1px dashed var(--border); cursor: pointer; user-select: none;
+  }
+  .belle-ajout:hover { color: #4ad4d4; border-color: #4ad4d4; }
   .hint {
     background: var(--surface-2); border-left: 3px solid var(--accent);
     padding: 10px 14px; border-radius: 6px; font-size: 12px; color: var(--text-dim); margin-bottom: 18px;
@@ -1735,6 +1755,44 @@
   };
   const LIBELLES_CAT = { etoiles:"Étoiles", baby:"Baby", kys:"Kys", fines:"Fines", easy:"Easy", coffrets:"Coffrets", cadeaux:"Cadeaux" };
 
+  // Liste des camions (identique à la fenêtre Nouvelle commande)
+  const CAMIONS = ["1-St CO 7h45","2-LA STEF 8h30","3-DELANCHY 10H","4-DELANCHY 11h30","5-LA STEF 13h","ENLEVEMENT","3,5-LIVRAISON"];
+
+  // Construit un menu déroulant Camion pour une cellule du tableau Commandes
+  function selectCamionHTML(id, valeur) {
+    valeur = valeur || "";
+    let trouve = false;
+    let opts = '<option value="">—</option>';
+    CAMIONS.forEach(cam => {
+      const sel = (cam === valeur) ? " selected" : "";
+      if (cam === valeur) trouve = true;
+      opts += `<option value="${cam.replace(/"/g,"&quot;")}"${sel}>${esc(cam)}</option>`;
+    });
+    // Conserve une valeur existante qui ne serait pas dans la liste standard
+    if (valeur && !trouve) {
+      opts = `<option value="${valeur.replace(/"/g,"&quot;")}" selected>${esc(valeur)}</option>` + opts;
+    }
+    return `<select class="select-camion-cell" onchange="changerCamion('${id}', this.value)">${opts}</select>`;
+  }
+
+  function changerCamion(id, valeur) {
+    if (!db) return;
+    db.ref("commandes/" + id + "/camion").set(valeur);
+  }
+
+  function toggleBelle(id, etat) {
+    if (!db) return;
+    db.ref("commandes/" + id + "/belle").set(etat ? true : null);
+  }
+
+  // Colore en alternance (blanc / gris) chaque lot d'une cellule à plusieurs références
+  function colorerLots(texte) {
+    if (!texte) return "";
+    const lots = String(texte).match(/\d+\s*x\s*\d+\s*(?:kg)?(?:\s*[A-Za-zÉéÈèÀà]+\d*)?/g);
+    if (!lots || lots.length <= 1) return esc(texte);
+    return lots.map((l, i) => `<span class="lot-${i % 2 === 0 ? "a" : "b"}">${esc(l.trim())}</span>`).join(" ");
+  }
+
   // Colonnes par référence pour les vues d'atelier.
   // Chaque entrée : { code, source } — source = la catégorie d'où vient la valeur, code = le code à chercher
   const COLONNES_REF = {
@@ -1870,13 +1928,21 @@
         // En Palettes, cliquer la zone Camion valide / dévalide toute la ligne (comme la pastille)
         cells += `<td class="camion camion-valider" onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">${esc(c.camion)}</td>`;
       } else if (editable) {
-        cells += `<td class="camion" contenteditable data-id="${c.id}" data-champ="camion">${esc(c.camion)}</td>`;
+        // En Commandes, le camion se choisit dans une liste déroulante
+        cells += `<td class="camion">${selectCamionHTML(c.id, c.camion)}</td>`;
       } else {
         cells += `<td class="camion">${esc(c.camion)}</td>`;
       }
 
       if (editable) {
-        cells += `<td class="client" contenteditable data-id="${c.id}" data-champ="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
+        // Nom éditable + bouton pour ajouter/retirer « Belle sélection »
+        const ctrlBelle = c.belle
+          ? `<span class="belle-tag belle-toggle" title="Retirer la belle sélection" onclick="toggleBelle('${c.id}', false)">Belle sélection ✕</span>`
+          : `<span class="belle-ajout" title="Marquer en belle sélection" onclick="toggleBelle('${c.id}', true)">+ Belle sél.</span>`;
+        cells += `<td class="client">
+            <span class="client-edit" contenteditable data-id="${c.id}" data-champ="client">${esc(c.client)}</span>
+            <span class="client-meta">${tagSource(c.source)}${tagRajout}${ctrlBelle}</span>
+          </td>`;
       } else {
         cells += `<td class="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
       }
@@ -1893,7 +1959,7 @@
           cells += `<td class="cell-prod-check">
               <label class="prod-wrap">
                 <input type="checkbox" class="chk-prod chk-atelier" ${coche ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
-                <span class="${coche ? "chk-coche-texte" : ""}">${esc(texte)}</span>
+                <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(texte)}</span>
               </label></td>`;
         }
       } else {
@@ -1906,13 +1972,13 @@
             cells += `<td class="cell-prod-check" data-id="${c.id}" data-champ="${cat}">
                 <label class="prod-wrap">
                   <input type="checkbox" class="chk-prod" ${coche ? "checked" : ""} onclick="cocherProduit('${c.id}', '${cat}', this.checked)">
-                  <span class="${coche ? "chk-coche-texte" : ""}">${esc(valeur)}</span>
+                  <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(valeur)}</span>
                 </label></td>`;
           } else if (estPalettes) {
             cells += `<td></td>`;
           } else {
             // Vue Commandes : éditable, pas de case
-            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${esc(valeur)}</td>`;
+            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur)}</td>`;
           }
         }
       }
@@ -1927,8 +1993,8 @@
       tbody.appendChild(tr);
     }
 
-    // En vue Palettes, pas d'édition inline (on coche seulement) sauf camion/client
-    tbody.querySelectorAll("td[contenteditable]").forEach(td => {
+    // Édition inline uniquement sur les cellules éditables (onglet Commandes)
+    tbody.querySelectorAll("[contenteditable][data-id]").forEach(td => {
       td.addEventListener("blur", onCellBlur);
       td.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); td.blur(); } });
     });
