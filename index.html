@@ -206,6 +206,9 @@
   }
   td.cell-check { text-align: center; }
   td.cell-check .chk { display: inline-block; vertical-align: middle; }
+  /* Zone Camion cliquable en Palettes (valide toute la ligne) */
+  td.camion-valider { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+  td.camion-valider:hover { background: var(--surface-2); }
   td.cell-prod-check { position: relative; padding: 0; }
   /* .prod-wrap est un <label> : toute la cellule (case + texte) est cliquable */
   .prod-wrap {
@@ -1857,7 +1860,12 @@
                     onclick="cocherClient('${c.id}', this.checked)"></td>`;
       }
 
-      cells += `<td class="camion" contenteditable data-id="${c.id}" data-champ="camion">${esc(c.camion)}</td>`;
+      if (estPalettes) {
+        // En Palettes, cliquer la zone Camion valide / dévalide toute la ligne (comme la pastille)
+        cells += `<td class="camion camion-valider" onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">${esc(c.camion)}</td>`;
+      } else {
+        cells += `<td class="camion" contenteditable data-id="${c.id}" data-champ="camion">${esc(c.camion)}</td>`;
+      }
       cells += `<td class="client" contenteditable data-id="${c.id}" data-champ="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
 
       const checksAtelier = c.checksAtelier || {};
