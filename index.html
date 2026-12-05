@@ -206,6 +206,10 @@
   }
   td.cell-check { text-align: center; }
   td.cell-check .chk { display: inline-block; vertical-align: middle; }
+  /* Pastille : toute la cellule est une grande cible cliquable (tactile) */
+  td.cell-check-clic { cursor: pointer; padding: 12px 14px; user-select: none; -webkit-tap-highlight-color: transparent; }
+  td.cell-check-clic:hover { background: var(--surface-2); }
+  td.cell-check-clic .chk { pointer-events: none; }
   /* Zone Camion cliquable en Palettes (valide toute la ligne) */
   td.camion-valider { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
   td.camion-valider:hover { background: var(--surface-2); }
@@ -1853,20 +1857,29 @@
       if (c.rajout && !tousCoches) tr.classList.add("rajout");
 
       let cells = "";
+      // Seul l'onglet Commandes est éditable ; toutes les autres vues sont en lecture seule (cases uniquement)
+      const editable = (vueCommandes === "toutes");
 
       if (avecCaseClient) {
-        // Case "client" : cliquable dans Palettes et dans la vue principale Commandes
-        cells += `<td class="cell-check"><input type="checkbox" class="chk" ${tousCoches ? "checked" : ""}
-                    onclick="cocherClient('${c.id}', this.checked)"></td>`;
+        // Pastille : toute la cellule est cliquable (grande cible tactile) pour valider la ligne entière
+        cells += `<td class="cell-check cell-check-clic" onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">
+                    <input type="checkbox" class="chk" ${tousCoches ? "checked" : ""} tabindex="-1"></td>`;
       }
 
       if (estPalettes) {
         // En Palettes, cliquer la zone Camion valide / dévalide toute la ligne (comme la pastille)
         cells += `<td class="camion camion-valider" onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">${esc(c.camion)}</td>`;
-      } else {
+      } else if (editable) {
         cells += `<td class="camion" contenteditable data-id="${c.id}" data-champ="camion">${esc(c.camion)}</td>`;
+      } else {
+        cells += `<td class="camion">${esc(c.camion)}</td>`;
       }
-      cells += `<td class="client" contenteditable data-id="${c.id}" data-champ="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
+
+      if (editable) {
+        cells += `<td class="client" contenteditable data-id="${c.id}" data-champ="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
+      } else {
+        cells += `<td class="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
+      }
 
       const checksAtelier = c.checksAtelier || {};
 
@@ -1904,7 +1917,12 @@
         }
       }
 
-      cells += `<td class="actions"><button class="icon-btn" title="Supprimer" onclick="supprimerCommande('${c.id}')">✕</button></td>`;
+      // Suppression possible uniquement dans l'onglet Commandes
+      if (editable) {
+        cells += `<td class="actions"><button class="icon-btn" title="Supprimer" onclick="supprimerCommande('${c.id}')">✕</button></td>`;
+      } else {
+        cells += `<td class="actions"></td>`;
+      }
       tr.innerHTML = cells;
       tbody.appendChild(tr);
     }
