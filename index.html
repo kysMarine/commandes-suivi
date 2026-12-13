@@ -414,6 +414,7 @@
   td.actions { white-space: nowrap; width: 1%; }
   .icon-btn { background: transparent; border: none; color: var(--text-dim); cursor: pointer; padding: 4px 6px; border-radius: 5px; font-size: 15px; }
   .icon-btn:hover { background: var(--surface-2); color: var(--danger); }
+  .icon-btn.edit:hover { color: var(--accent); }
 
   .empty { text-align: center; padding: 60px 20px; color: var(--text-dim); }
   .empty h3 { font-size: 17px; margin-bottom: 6px; color: var(--text); }
@@ -543,7 +544,7 @@
   /* Menu déroulant Camion dans le tableau Commandes */
   .select-camion-cell {
     background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    padding: 6px 6px; border-radius: 6px; font-size: 14px; cursor: pointer; width: 128px; max-width: 128px;
+    padding: 6px 6px; border-radius: 6px; font-size: 14px; cursor: pointer; width: 146px; max-width: 146px;
   }
   .select-camion-cell:focus { outline: none; border-color: var(--accent); }
   /* Client éditable + contrôle belle sélection */
@@ -557,22 +558,6 @@
     border: 1px dashed var(--border); cursor: pointer; user-select: none;
   }
   .belle-ajout:hover { color: #4ad4d4; border-color: #4ad4d4; }
-  /* Pastille « Bs » (Belle sélection) dans le coin sup. gauche des cellules Étoiles / Baby */
-  td.prod-bs { position: relative; }
-  .cell-prod-check.prod-bs .prod-wrap { padding-left: 36px; }
-  .badge-bs {
-    position: absolute; top: 4px; left: 4px; z-index: 3;
-    width: 22px; height: 18px; border-radius: 4px;
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 11px; font-weight: 800; letter-spacing: 0.3px;
-    line-height: 1; cursor: pointer; user-select: none;
-  }
-  .badge-bs.actif { background: #173a3a; color: #4ad4d4; border: 1px solid #4ad4d4; }
-  .badge-bs.inactif {
-    background: transparent; color: var(--text-dim);
-    border: 1px dashed var(--border); opacity: 0.4;
-  }
-  .badge-bs.inactif:hover { opacity: 1; color: #4ad4d4; border-color: #4ad4d4; }
   .hint {
     background: var(--surface-2); border-left: 3px solid var(--accent);
     padding: 10px 14px; border-radius: 6px; font-size: 13px; color: var(--text-dim); margin-bottom: 18px;
@@ -924,6 +909,7 @@
   let commandes = {};   // { id: {camion, client, etoiles, ..., journee} }
   let stock = {};       // { tailleId: {taille, initial, seuil} }
   let editStockId = null;
+  let editCommandeId = null;   // id de la commande en cours de modification (null = création)
   let ecouteActive = false;
   let journeeAffichee = null;   // libellé de la journée actuellement affichée (ex. "Mercredi 24")
   let moisCalendrier = null;    // mois affiché dans le calendrier (objet Date)
@@ -1810,18 +1796,6 @@
     db.ref("commandes/" + id + "/camion").set(valeur);
   }
 
-  function toggleBelle(id, etat) {
-    if (!db) return;
-    db.ref("commandes/" + id + "/belle").set(etat ? true : null);
-  }
-
-  // Pastille « Bs » cliquable (coin sup. gauche) pour marquer/retirer la belle sélection
-  // dans les vues Étoiles / Baby, au cas où elle aurait été oubliée à la saisie.
-  function badgeBsHTML(id, actif) {
-    const cls = actif ? "actif" : "inactif";
-    const titre = actif ? "Belle sélection — cliquer pour retirer" : "Marquer en belle sélection";
-    return `<span class="badge-bs ${cls}" title="${titre}" onclick="toggleBelle('${id}', ${!actif})">Bs</span>`;
-  }
 
   // Colore en alternance (blanc / gris) chaque lot d'une cellule à plusieurs références
   function colorerLots(texte) {
@@ -1985,18 +1959,13 @@
       const checksAtelier = c.checksAtelier || {};
 
       if (estVueProduit) {
-        // Vue produit : une colonne par référence, répartition du contenu par code.
-        // Dans Étoiles / Baby, la 1re colonne porte la pastille « Bs » (coin sup. gauche de la ligne).
-        const avecBs = (vueCommandes === "etoiles" || vueCommandes === "baby");
-        for (let idx = 0; idx < colsRef.length; idx++) {
-          const rc = colsRef[idx];
-          const bs = (avecBs && idx === 0) ? badgeBsHTML(c.id, !!c.belle) : "";
-          const clsBs = (avecBs && idx === 0) ? " prod-bs" : "";
+        // Vue produit : une colonne par référence, répartition du contenu par code
+        for (const rc of colsRef) {
           const morceaux = morceauxParCode(c[rc.source], rc.code);
-          if (morceaux.length === 0) { cells += `<td class="${clsBs.trim()}">${bs}</td>`; continue; }
+          if (morceaux.length === 0) { cells += `<td></td>`; continue; }
           const texte = morceaux.join(" ");
           const coche = !!checksAtelier[rc.code];
-          cells += `<td class="cell-prod-check${clsBs}">${bs}
+          cells += `<td class="cell-prod-check">
               <label class="prod-wrap">
                 <input type="checkbox" class="chk-prod chk-atelier" ${coche ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
                 <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(texte)}</span>
@@ -2025,7 +1994,7 @@
 
       // Suppression possible uniquement dans l'onglet Commandes
       if (editable) {
-        cells += `<td class="actions"><button class="icon-btn" title="Supprimer" onclick="supprimerCommande('${c.id}')">✕</button></td>`;
+        cells += `<td class="actions"><button class="icon-btn edit" title="Modifier la commande" onclick="ouvrirModaleCommande('${c.id}')">✎</button><button class="icon-btn" title="Supprimer" onclick="supprimerCommande('${c.id}')">✕</button></td>`;
       } else {
         cells += `<td class="actions"></td>`;
       }
@@ -2164,21 +2133,48 @@
     return morceaux.join(" ");
   }
 
-  function ouvrirModaleCommande() {
+  // Reconstruit les lignes de saisie {qte, calibre, code} à partir d'une chaîne stockée
+  // (ex: "4x48 En3 2x1kg K1 3x24 bbk")
+  function parseCategorie(texte) {
+    if (!texte) return [];
+    const out = [];
+    const re = /(\d+)\s*x\s*(\d+kg|\d+)\s*([A-Za-z]+\d*)?/g;
+    let m;
+    while ((m = re.exec(String(texte))) !== null) {
+      out.push({ qte: m[1], calibre: m[2], code: m[3] || "" });
+    }
+    return out;
+  }
+
+  // Ouvre la modale commande en création (sans id) ou en modification (avec id existant)
+  function ouvrirModaleCommande(id) {
     if (!db) { alert("Firebase n'est pas connecté."); return; }
+    editCommandeId = (id && commandes[id]) ? id : null;
+    const c = editCommandeId ? commandes[editCommandeId] : null;
+
+    document.querySelector("#overlayCommande .modal h2").textContent =
+      editCommandeId ? "Modifier la commande" : "Nouvelle commande";
     document.getElementById("overlayCommande").classList.add("open");
-    // Réinitialise les champs simples
-    ["client","easy","coffrets","cadeaux"].forEach(f => document.getElementById("f_"+f).value = "");
-    document.getElementById("f_camion").value = "";
-    // Réinitialise les cases à cocher
-    document.getElementById("opt_rajout").checked = false;
-    document.getElementById("opt_belle").checked = false;
-    // Vide et réinitialise les zones structurées avec une ligne vierge chacune
+
+    // Champs simples
+    document.getElementById("f_camion").value = c ? (c.camion || "") : "";
+    document.getElementById("f_client").value = c ? (c.client || "") : "";
+    ["easy","coffrets","cadeaux"].forEach(f =>
+      document.getElementById("f_"+f).value = c ? (c[f] || "") : "");
+    // Cases à cocher
+    document.getElementById("opt_rajout").checked = c ? !!c.rajout : false;
+    document.getElementById("opt_belle").checked = c ? !!c.belle : false;
+
+    // Zones structurées : pré-remplies en modification, une ligne vierge sinon
     ["etoiles","baby","kys","fines"].forEach(cat => {
-      document.getElementById("lignes_" + cat).innerHTML = "";
-      ajouterLigne(cat);
+      const cont = document.getElementById("lignes_" + cat);
+      cont.innerHTML = "";
+      const items = c ? parseCategorie(c[cat]) : [];
+      if (items.length) items.forEach(v => ajouterLigne(cat, v));
+      else ajouterLigne(cat);
     });
-    document.getElementById("f_client").focus();
+
+    if (!editCommandeId) document.getElementById("f_client").focus();
   }
 
   function enregistrerCommande() {
@@ -2187,6 +2183,22 @@
 
     const estRajout = document.getElementById("opt_rajout").checked;
     const estBelle = document.getElementById("opt_belle").checked;
+
+    // --- MODE MODIFICATION : met à jour la commande existante (journée/source/date conservées) ---
+    if (editCommandeId && commandes[editCommandeId]) {
+      const maj = {
+        camion: document.getElementById("f_camion").value.trim(),
+        client: client,
+        rajout: estRajout ? true : null,
+        belle: estBelle ? true : null
+      };
+      ["etoiles","baby","kys","fines"].forEach(cat => maj[cat] = lireLignes(cat));
+      ["easy","coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
+      db.ref("commandes/" + editCommandeId).update(maj);
+      editCommandeId = null;
+      fermerModale("overlayCommande");
+      return;
+    }
 
     // Journée cible = journée affichée. Si aucune, on en crée une "du jour".
     let journeeCible = journeeAffichee;
