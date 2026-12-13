@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes">
 <title>KYS Marine — Commandes & Stock</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -539,6 +539,8 @@
     text-transform: uppercase; letter-spacing: 0.3px; font-weight: 700;
   }
   /* Lots alternés (blanc / gris) pour les cellules à plusieurs références */
+  /* Chaque lot est insécable : « 4x48 En3 » ne peut pas être coupé en deux lignes */
+  .lot { white-space: nowrap; }
   .lot-a { color: var(--text); }
   .lot-b { color: var(--text-dim); }
   /* Menu déroulant Camion dans le tableau Commandes */
@@ -568,6 +570,18 @@
     padding: 14px 20px; margin: 16px 20px; border-radius: 8px; font-size: 14px;
   }
   .config-warning code { background: rgba(0,0,0,0.3); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+
+  /* Mobile & tablette : le tableau déborde sur la page (plus de défilement interne figé),
+     ce qui permet de pincer à 2 doigts pour dézoomer et voir tout le tableau d'un coup. */
+  @media (max-width: 1024px) {
+    .table-wrap {
+      overflow: visible;
+      max-height: none;
+      border-radius: 0;
+      border-left: none;
+      border-right: none;
+    }
+  }
 
   @media (max-width: 600px) {
     .toolbar { padding: 12px; }
@@ -1800,9 +1814,14 @@
   // Colore en alternance (blanc / gris) chaque lot d'une cellule à plusieurs références
   function colorerLots(texte) {
     if (!texte) return "";
-    const lots = String(texte).match(/\d+\s*x\s*\d+\s*(?:kg)?(?:\s*[A-Za-zÉéÈèÀà]+\d*)?/g);
-    if (!lots || lots.length <= 1) return esc(texte);
-    return lots.map((l, i) => `<span class="lot-${i % 2 === 0 ? "a" : "b"}">${esc(l.trim())}</span>`).join(" ");
+    // Chaque lot (ex. « 4x48 En3 ») est enveloppé dans un span insécable : il ne peut pas
+    // être coupé en plein milieu. Les lots restent séparés par une espace sécable, donc le
+    // retour à la ligne ne se fait qu'ENTRE deux lots si la colonne est trop étroite.
+    let i = 0;
+    return esc(String(texte)).replace(
+      /\d+\s*x\s*\d+\s*(?:kg)?(?:\s*[A-Za-zÉéÈèÀàÊêÎîÔôÛû]+\d*)?/g,
+      (m) => `<span class="lot lot-${(i++ % 2 === 0) ? "a" : "b"}">${m.trim()}</span>`
+    );
   }
 
   // Colonnes par référence pour les vues d'atelier.
@@ -1918,13 +1937,28 @@
       const tagRajout = c.rajout ? '<span class="rajout-tag">rajout</span>' : '';
       const tagBelle = c.belle ? '<span class="belle-tag">Belle sélection</span>' : '';
       const checks = c.checks || {};
+      const checksAtelier = c.checksAtelier || {};
 
-      // Client complet = tous ses produits remplis sont cochés (calculé pour toutes les vues)
+      // Client complet = tous ses produits remplis sont cochés (validation finale Palettes)
       const prodsRemplis = CATEGORIES.filter(cat => c[cat] && String(c[cat]).trim().length > 0);
       const tousCoches = prodsRemplis.length > 0 && prodsRemplis.every(cat => checks[cat]);
       if (tousCoches) tr.classList.add("ligne-validee"); // ligne verte dans toutes les vues
-      // Contour rouge animé seulement tant que le rajout n'est PAS validé
-      if (c.rajout && !tousCoches) tr.classList.add("rajout");
+
+      // Validation « propre à la vue » pour le clignotement du rajout :
+      //  - vues produit (Étoiles/Baby/Kys/Fines) : validé quand toutes les colonnes remplies
+      //    de cette vue sont cochées (cases d'atelier) ;
+      //  - Commandes & Palettes : validé seulement quand toute la ligne est validée en Palettes.
+      let valideVue;
+      if (estVueProduit) {
+        const codesRemplis = colsRef
+          .filter(rc => morceauxParCode(c[rc.source], rc.code).length > 0)
+          .map(rc => rc.code);
+        valideVue = codesRemplis.length > 0 && codesRemplis.every(code => checksAtelier[code]);
+      } else {
+        valideVue = tousCoches;
+      }
+      // Contour rouge animé tant que le rajout n'est pas validé dans la vue courante
+      if (c.rajout && !valideVue) tr.classList.add("rajout");
 
       let cells = "";
       // Seul l'onglet Commandes est éditable ; toutes les autres vues sont en lecture seule (cases uniquement)
@@ -1955,8 +1989,6 @@
       } else {
         cells += `<td class="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
       }
-
-      const checksAtelier = c.checksAtelier || {};
 
       if (estVueProduit) {
         // Vue produit : une colonne par référence, répartition du contenu par code
