@@ -357,6 +357,28 @@
   }
   .btn:hover { background: #5ab0af; }
   .btn:active { transform: translateY(1px); }
+  /* Bouton secondaire (bordé) */
+  .btn-ghost { background: transparent; color: var(--text-dim); border: 1px solid var(--border); margin-left: auto; }
+  .btn-ghost:hover { background: var(--surface-2); color: var(--text); border-color: var(--accent); }
+
+  /* ---- Mode plein écran (onglet Commandes seul) ---- */
+  body.plein-ecran header,
+  body.plein-ecran nav.tabs,
+  body.plein-ecran .journee-bar,
+  body.plein-ecran .toolbar,
+  body.plein-ecran .sous-onglets,
+  body.plein-ecran #configWarning { display: none !important; }
+  body.plein-ecran .table-wrap {
+    margin: 0; border: none; border-radius: 0;
+    max-height: 100vh; overflow: auto;
+  }
+  .btn-sortie-plein-ecran {
+    position: fixed; top: 10px; right: 10px; z-index: 9999;
+    background: var(--danger); color: #fff; border: none; border-radius: 8px;
+    padding: 9px 15px; font-size: 14px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.45);
+  }
+  .btn-sortie-plein-ecran:hover { filter: brightness(1.1); }
   .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text-dim); }
   .btn.ghost:hover { background: var(--surface-2); color: var(--text); }
 
@@ -665,6 +687,8 @@
 
 <!-- ================= PAGE COMMANDES ================= -->
 <div class="page active" id="pageCommandes">
+  <!-- Bouton flottant pour quitter le plein écran -->
+  <button class="btn-sortie-plein-ecran" id="btnSortiePleinEcran" onclick="sortirPleinEcran()" style="display:none;" title="Quitter le plein écran (Échap)">✕ Quitter le plein écran</button>
   <div class="journee-bar">
     <button class="nav-jour" onclick="journeePrecedente()" title="Journée précédente">‹</button>
     <button class="journee-actuelle" id="journeeActuelle" onclick="ouvrirCalendrier()">
@@ -678,6 +702,7 @@
     <button class="btn" onclick="ouvrirModaleCommande()">+ Nouvelle commande</button>
     <input class="search" id="search" placeholder="Rechercher un client…" oninput="rendreCommandes()">
     <span class="count" id="count"></span>
+    <button class="btn btn-ghost" id="btnPleinEcran" onclick="entrerPleinEcran()" title="Afficher les commandes en plein écran">⛶ Plein écran</button>
   </div>
 
   <!-- Sous-onglets par type de produit -->
@@ -1866,6 +1891,35 @@
     });
     rendreCommandes();
   }
+
+  // --- Plein écran : n'affiche que l'onglet Commandes, cache tout le reste ---
+  function entrerPleinEcran() {
+    if (vueCommandes !== "toutes") changerVue("toutes"); // plein écran = vue Commandes
+    document.body.classList.add("plein-ecran");
+    document.getElementById("btnSortiePleinEcran").style.display = "block";
+    const el = document.documentElement;
+    const demande = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (demande) { try { const p = demande.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+
+  function sortirPleinEcran() {
+    document.body.classList.remove("plein-ecran");
+    document.getElementById("btnSortiePleinEcran").style.display = "none";
+    const sortie = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    const actif = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    if (actif && sortie) { try { const p = sortie.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+
+  // Si le plein écran navigateur est quitté (Échap, geste), on enlève aussi le mode d'affichage
+  function syncPleinEcran() {
+    const actif = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    if (!actif && document.body.classList.contains("plein-ecran")) sortirPleinEcran();
+  }
+  document.addEventListener("fullscreenchange", syncPleinEcran);
+  document.addEventListener("webkitfullscreenchange", syncPleinEcran);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.body.classList.contains("plein-ecran")) sortirPleinEcran();
+  });
 
   function rendreCommandes() {
     const tbody = document.getElementById("tbody");
