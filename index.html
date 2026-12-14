@@ -372,13 +372,6 @@
     margin: 0; border: none; border-radius: 0;
     max-height: 100vh; overflow: auto;
   }
-  .btn-sortie-plein-ecran {
-    position: fixed; top: 10px; right: 10px; z-index: 9999;
-    background: var(--danger); color: #fff; border: none; border-radius: 8px;
-    padding: 9px 15px; font-size: 14px; font-weight: 700; cursor: pointer;
-    box-shadow: 0 2px 12px rgba(0,0,0,0.45);
-  }
-  .btn-sortie-plein-ecran:hover { filter: brightness(1.1); }
   .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text-dim); }
   .btn.ghost:hover { background: var(--surface-2); color: var(--text); }
 
@@ -687,8 +680,6 @@
 
 <!-- ================= PAGE COMMANDES ================= -->
 <div class="page active" id="pageCommandes">
-  <!-- Bouton flottant pour quitter le plein écran -->
-  <button class="btn-sortie-plein-ecran" id="btnSortiePleinEcran" onclick="sortirPleinEcran()" style="display:none;" title="Quitter le plein écran (Échap)">✕ Quitter le plein écran</button>
   <div class="journee-bar">
     <button class="nav-jour" onclick="journeePrecedente()" title="Journée précédente">‹</button>
     <button class="journee-actuelle" id="journeeActuelle" onclick="ouvrirCalendrier()">
@@ -1892,11 +1883,9 @@
     rendreCommandes();
   }
 
-  // --- Plein écran : n'affiche que l'onglet Commandes, cache tout le reste ---
+  // --- Plein écran : n'affiche que le sous-onglet actif (quel qu'il soit), cache tout le reste ---
   function entrerPleinEcran() {
-    if (vueCommandes !== "toutes") changerVue("toutes"); // plein écran = vue Commandes
-    document.body.classList.add("plein-ecran");
-    document.getElementById("btnSortiePleinEcran").style.display = "block";
+    document.body.classList.add("plein-ecran"); // garde la vue en cours
     const el = document.documentElement;
     const demande = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
     if (demande) { try { const p = demande.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
@@ -1904,7 +1893,6 @@
 
   function sortirPleinEcran() {
     document.body.classList.remove("plein-ecran");
-    document.getElementById("btnSortiePleinEcran").style.display = "none";
     const sortie = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     const actif = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
     if (actif && sortie) { try { const p = sortie.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
