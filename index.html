@@ -497,7 +497,39 @@
 
   /* Lignes de produits structurées (nombre + menus déroulants) */
   .lignes { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
-  .ligne-produit { display: flex; gap: 6px; align-items: center; }
+  .ligne-produit { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .ligne-produit .chk-note { display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .ligne-produit .chk-note input { width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent); }
+  .ligne-produit .note-texte {
+    flex: 1 1 100%; background: var(--bg); border: 1px solid var(--accent); color: var(--text);
+    padding: 7px 10px; border-radius: 7px; font-size: 14px; margin-top: 2px;
+  }
+  /* Commentaire affiché dans une cellule produit */
+  .note-cell { margin-top: 4px; font-size: 12px; color: #e3b341; font-style: italic; line-height: 1.3; }
+
+  /* Panneau Traçabilité */
+  #panneauTracabilite { padding: 12px 16px 30px; }
+  .traca-barre { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .traca-titre { font-size: 16px; font-weight: 700; color: var(--text); }
+  .traca-zone {
+    width: 100%; min-height: 60vh; resize: vertical;
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    border-radius: 10px; padding: 14px 16px; font-size: 15px; line-height: 1.5;
+    font-family: inherit;
+  }
+  .traca-zone:focus { outline: none; border-color: var(--accent); }
+  /* Zone d'impression (cachée à l'écran, visible seulement à l'impression) */
+  #tracaPrint { display: none; }
+  @media print {
+    body.impression-traca * { visibility: hidden; }
+    body.impression-traca #tracaPrint, body.impression-traca #tracaPrint * { visibility: visible; }
+    body.impression-traca #tracaPrint {
+      display: block; position: absolute; left: 0; top: 0; width: 100%;
+      padding: 24px; color: #000; background: #fff;
+    }
+    body.impression-traca #tracaPrint h1 { font-size: 20px; margin: 0 0 14px; }
+    body.impression-traca #tracaPrint .traca-print-corps { white-space: pre-wrap; font-size: 14px; line-height: 1.6; }
+  }
   .ligne-produit input.qte {
     width: 70px; background: var(--bg); border: 1px solid var(--border); color: var(--text);
     padding: 8px 10px; border-radius: 7px; font-size: 15px; text-align: center;
@@ -708,6 +740,7 @@
     <button class="sous-onglet" data-vue="kys" onclick="changerVue('kys')">Kys</button>
     <button class="sous-onglet" data-vue="fec" onclick="changerVue('fec')">Fines / Easy / Coffrets</button>
     <button class="sous-onglet" data-vue="palettes" onclick="changerVue('palettes')">Palettes</button>
+    <button class="sous-onglet" data-vue="tracabilite" onclick="changerVue('tracabilite')">Traçabilité</button>
   </div>
 
   <!-- Popover calendrier -->
@@ -730,7 +763,19 @@
       <p id="emptyTexte">Les commandes Telegram et les saisies manuelles apparaîtront ici.</p>
     </div>
   </div>
+
+  <!-- Panneau Traçabilité -->
+  <div id="panneauTracabilite" style="display:none;">
+    <div class="traca-barre">
+      <span class="traca-titre" id="tracaLabel">Traçabilité</span>
+      <button class="btn" onclick="imprimerTracabilite()">🖨 Imprimer / Enregistrer en PDF</button>
+    </div>
+    <textarea id="tracaTexte" class="traca-zone" placeholder="Notez ici les informations de traçabilité…" oninput="sauverTracabilite()"></textarea>
+  </div>
 </div>
+
+<!-- Zone d'impression dédiée pour la traçabilité -->
+<div id="tracaPrint"></div>
 
 <!-- ================= PAGE TOTAUX VENTES ================= -->
 <div class="page" id="pageTotaux">
@@ -1721,6 +1766,7 @@
     rendreCommandes();
     rendreStock();
     rendreTotaux();
+    if (vueCommandes === "tracabilite") chargerTracabilite();
     fermerCalendrier();
   }
 
@@ -1902,6 +1948,14 @@
     return out;
   }
 
+  // Tous les commentaires d'une commande pour une catégorie donnée (toutes ses références)
+  function notesCat(c, cat) {
+    if (!c.notes) return [];
+    return Object.keys(c.notes)
+      .filter(k => k.indexOf(cat + "|") === 0)
+      .map(k => c.notes[k]);
+  }
+
   let vueCommandes = "toutes";
 
   function changerVue(vue) {
@@ -1909,8 +1963,58 @@
     document.querySelectorAll("#sousOnglets .sous-onglet").forEach(b => {
       b.classList.toggle("active", b.dataset.vue === vue);
     });
-    rendreCommandes();
+    const estTraca = (vue === "tracabilite");
+    document.getElementById("panneauTracabilite").style.display = estTraca ? "block" : "none";
+    document.querySelector("#pageCommandes .table-wrap").style.display = estTraca ? "none" : "";
+    if (estTraca) chargerTracabilite();
+    else rendreCommandes();
   }
+
+  // --- Traçabilité : zone de texte simple, partagée et liée à la journée affichée ---
+  let tracaRef = null;
+  let tracaSlug = null;
+  let tracaSaveTimer = null;
+
+  function slugJournee(lib) {
+    return String(lib || "_").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "_";
+  }
+
+  function chargerTracabilite() {
+    const ta = document.getElementById("tracaTexte");
+    const lab = document.getElementById("tracaLabel");
+    if (lab) lab.textContent = "Traçabilité — " + (journeeAffichee || "journée du jour");
+    if (!db) return;
+    const slug = slugJournee(journeeAffichee);
+    if (tracaRef) { tracaRef.off(); tracaRef = null; }
+    tracaSlug = slug;
+    tracaRef = db.ref("tracabilite/" + slug);
+    tracaRef.on("value", snap => {
+      const t = document.getElementById("tracaTexte");
+      if (!t) return;
+      const val = snap.val() || "";
+      if (document.activeElement !== t) t.value = val; // ne pas écraser pendant la frappe
+    });
+  }
+
+  function sauverTracabilite() {
+    if (!db || !tracaSlug) return;
+    clearTimeout(tracaSaveTimer);
+    tracaSaveTimer = setTimeout(() => {
+      const t = document.getElementById("tracaTexte");
+      if (t) db.ref("tracabilite/" + tracaSlug).set(t.value);
+    }, 500);
+  }
+
+  function imprimerTracabilite() {
+    const texte = document.getElementById("tracaTexte").value || "";
+    const zone = document.getElementById("tracaPrint");
+    zone.innerHTML = `<h1>Traçabilité — ${esc(journeeAffichee || "")}</h1>`
+      + `<div class="traca-print-corps">${esc(texte)}</div>`;
+    document.body.classList.add("impression-traca");
+    window.print();
+  }
+  window.addEventListener("afterprint", () => document.body.classList.remove("impression-traca"));
 
   // --- Plein écran : n'affiche que le sous-onglet actif (quel qu'il soit), cache tout le reste ---
   function entrerPleinEcran() {
@@ -1939,6 +2043,7 @@
   });
 
   function rendreCommandes() {
+    if (vueCommandes === "tracabilite") return; // la vue Traçabilité n'utilise pas le tableau
     const tbody = document.getElementById("tbody");
     const thead = document.getElementById("theadCommandes");
     const filtre = document.getElementById("search").value.toLowerCase().trim();
@@ -2068,16 +2173,20 @@
           if (morceaux.length === 0) { cells += `<td></td>`; continue; }
           const texte = morceaux.join(" ");
           const coche = !!checksAtelier[rc.code];
+          const note = (c.notes && c.notes[rc.source + "|" + rc.code]) ? c.notes[rc.source + "|" + rc.code] : "";
+          const noteHtml = note ? `<div class="note-cell">📝 ${esc(note)}</div>` : "";
           cells += `<td class="cell-prod-check">
               <label class="prod-wrap">
                 <input type="checkbox" class="chk-prod chk-atelier" ${coche ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
                 <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(texte)}</span>
-              </label></td>`;
+              </label>${noteHtml}</td>`;
         }
       } else {
         for (const cat of vue.cols) {
           const valeur = c[cat] || "";
           const aValeur = String(valeur).trim().length > 0;
+          const notesC = notesCat(c, cat);
+          const notesHtml = notesC.map(t => `<div class="note-cell">📝 ${esc(t)}</div>`).join("");
           if (estPalettes && aValeur) {
             // Palettes : case de contrôle final (checks)
             const coche = !!checks[cat];
@@ -2085,7 +2194,7 @@
                 <label class="prod-wrap">
                   <input type="checkbox" class="chk-prod" ${coche ? "checked" : ""} onclick="cocherProduit('${c.id}', '${cat}', this.checked)">
                   <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(valeur)}</span>
-                </label></td>`;
+                </label>${notesHtml}</td>`;
           } else if (estPalettes) {
             cells += `<td></td>`;
           } else {
@@ -2188,7 +2297,9 @@
       <span class="mult">×</span>
       <input class="calibre" type="text" placeholder="format" autocomplete="off">
       ${selCode}
+      <label class="chk-note" title="Ajouter un commentaire à cette ligne"><input type="checkbox" class="note-toggle" onchange="toggleNoteLigne(this)"></label>
       <button type="button" class="btn-del" title="Retirer" onclick="this.parentElement.remove()">✕</button>
+      <input class="note-texte" type="text" placeholder="Commentaire visible dans la case…" style="display:none;">
     `;
     conteneur.appendChild(ligne);
 
@@ -2197,7 +2308,41 @@
       if (valeurs.qte != null) ligne.querySelector(".qte").value = valeurs.qte;
       if (valeurs.calibre) ligne.querySelector(".calibre").value = valeurs.calibre;
       if (valeurs.code && ligne.querySelector(".code")) ligne.querySelector(".code").value = valeurs.code;
+      if (valeurs.note) {
+        ligne.querySelector(".note-toggle").checked = true;
+        const t = ligne.querySelector(".note-texte");
+        t.style.display = ""; t.value = valeurs.note;
+      }
     }
+  }
+
+  // Affiche/masque le champ commentaire d'une ligne selon sa case à cocher
+  function toggleNoteLigne(chk) {
+    const t = chk.closest(".ligne-produit").querySelector(".note-texte");
+    if (!t) return;
+    t.style.display = chk.checked ? "" : "none";
+    if (chk.checked) t.focus(); else t.value = "";
+  }
+
+  // Construit l'objet des commentaires de toutes les lignes { "cat|code": "texte" }
+  function collecterNotes() {
+    const notes = {};
+    ["etoiles","baby","kys","fines","easy"].forEach(cat => {
+      const conf = CONFIG_PRODUITS[cat];
+      document.querySelectorAll("#lignes_" + cat + " .ligne-produit").forEach(l => {
+        const chk = l.querySelector(".note-toggle");
+        const txt = l.querySelector(".note-texte");
+        if (!chk || !chk.checked || !txt || !txt.value.trim()) return;
+        const qte = l.querySelector(".qte").value.trim();
+        const calibre = l.querySelector(".calibre").value.trim();
+        if (!qte || !calibre) return; // ligne non enregistrée → pas de note
+        let code = "";
+        if (conf.codes) code = l.querySelector(".code").value;
+        else if (conf.codeAuto) code = conf.codeAuto;
+        notes[cat + "|" + code] = txt.value.trim();
+      });
+    });
+    return notes;
   }
 
   // Lit toutes les lignes d'une catégorie et construit la chaîne (ex: "4x48 En3 2x12 En2")
@@ -2257,7 +2402,10 @@
       const cont = document.getElementById("lignes_" + cat);
       cont.innerHTML = "";
       const items = c ? parseCategorie(c[cat]) : [];
-      if (items.length) items.forEach(v => ajouterLigne(cat, v));
+      if (items.length) items.forEach(v => {
+        const note = (c && c.notes) ? (c.notes[cat + "|" + v.code] || "") : "";
+        ajouterLigne(cat, Object.assign({}, v, { note }));
+      });
       else ajouterLigne(cat);
     });
 
@@ -2281,6 +2429,8 @@
       };
       ["etoiles","baby","kys","fines","easy"].forEach(cat => maj[cat] = lireLignes(cat));
       ["coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
+      const notesMaj = collecterNotes();
+      maj.notes = Object.keys(notesMaj).length ? notesMaj : null;
       db.ref("commandes/" + editCommandeId).update(maj);
       editCommandeId = null;
       fermerModale("overlayCommande");
@@ -2320,6 +2470,8 @@
 
     ["etoiles","baby","kys","fines","easy"].forEach(cat => cmd[cat] = lireLignes(cat));
     ["coffrets","cadeaux"].forEach(cat => cmd[cat] = document.getElementById("f_"+cat).value.trim());
+    const notesNouv = collecterNotes();
+    if (Object.keys(notesNouv).length) cmd.notes = notesNouv;
 
     db.ref("commandes").push(cmd);
     // Si on a créé une nouvelle journée, basculer dessus
