@@ -861,11 +861,10 @@
       <div class="field"><label>Camion</label>
         <select id="f_camion" class="select-camion">
           <option value="">— Choisir —</option>
-          <option value="1-St CO 7h45">1-St CO 7h45</option>
-          <option value="2-LA STEF 8h30">2-LA STEF 8h30</option>
-          <option value="3-DELANCHY 10H">3-DELANCHY 10H</option>
-          <option value="4-DELANCHY 11h30">4-DELANCHY 11h30</option>
-          <option value="5-LA STEF 13h">5-LA STEF 13h</option>
+          <option value="1-LA STEF 8h">1-LA STEF 8h</option>
+          <option value="2-DELANCHY 10H">2-DELANCHY 10H</option>
+          <option value="3-DELANCHY 11h30">3-DELANCHY 11h30</option>
+          <option value="4-LA STEF 13h">4-LA STEF 13h</option>
           <option value="ENLEVEMENT">ENLEVEMENT</option>
           <option value="3,5-LIVRAISON">3,5-LIVRAISON</option>
         </select>
@@ -1719,7 +1718,7 @@
   //  COMMANDES
   // ======================================================
   // Extrait le numéro en tête du nom de camion pour le tri.
-  // "1-St CO 7h45" -> 1, "3,5-LIVRAISON" -> 3.5, "ENLEVEMENT" / vide -> très grand (en dernier)
+  // "1-LA STEF 8h" -> 1, "3,5-LIVRAISON" -> 3.5, "ENLEVEMENT" / vide -> très grand (en dernier)
   function numeroCamion(camion) {
     if (!camion) return 9999;
     // Cherche un nombre au tout début (gère la virgule décimale : "3,5")
@@ -1877,9 +1876,22 @@
   const LIBELLES_CAT = { etoiles:"Étoiles", baby:"Baby", kys:"Kys", fines:"Fines", easy:"Easy", coffrets:"Coffrets", cadeaux:"Cadeaux" };
 
   // Liste des camions (identique à la fenêtre Nouvelle commande)
-  const CAMIONS = ["1-St CO 7h45","2-LA STEF 8h30","3-DELANCHY 10H","4-DELANCHY 11h30","5-LA STEF 13h","ENLEVEMENT","3,5-LIVRAISON"];
+  const CAMIONS = ["1-LA STEF 8h","2-DELANCHY 10H","3-DELANCHY 11h30","4-LA STEF 13h","ENLEVEMENT","3,5-LIVRAISON"];
 
   // Construit un menu déroulant Camion pour une cellule du tableau Commandes
+  // Couleur de fond d'un camion, d'après la grille horaire (photo atelier)
+  function couleurCamion(v) {
+    if (!v) return "";
+    const s = String(v).toUpperCase();
+    if (s.includes("ENLEV")) return "#F18BA0";                        // rose — Enlèvement
+    if (s.includes("LIVRAISON")) return "#F0A85C";                    // orange — Livraison
+    if (s.includes("DELANCHY") && /11/.test(s)) return "#EFD23F";     // jaune — Delanchy autre (11h30)
+    if (s.includes("DELANCHY")) return "#BB9AD6";                     // violet — Delanchy (10h)
+    if (s.includes("STEF") && /13/.test(s)) return "#5AA6D0";         // bleu — 2e camion Stef (13h)
+    if (s.includes("STEF")) return "#80C17E";                         // vert — 1er camion Stef (8h)
+    return "";
+  }
+
   function selectCamionHTML(id, valeur) {
     valeur = valeur || "";
     let trouve = false;
@@ -1893,7 +1905,9 @@
     if (valeur && !trouve) {
       opts = `<option value="${valeur.replace(/"/g,"&quot;")}" selected>${esc(valeur)}</option>` + opts;
     }
-    return `<select class="select-camion-cell" onchange="changerCamion('${id}', this.value)">${opts}</select>`;
+    const coul = couleurCamion(valeur);
+    const style = coul ? ` style="background:${coul};color:#1b1b1b;font-weight:700"` : "";
+    return `<select class="select-camion-cell"${style} onchange="changerCamion('${id}', this.value)">${opts}</select>`;
   }
 
   function changerCamion(id, valeur) {
@@ -2146,14 +2160,16 @@
                     <input type="checkbox" class="chk" ${tousCoches ? "checked" : ""} tabindex="-1"></td>`;
       }
 
+      const coulCam = couleurCamion(c.camion);
+      const styleCam = coulCam ? ` style="background:${coulCam};color:#1b1b1b;font-weight:700"` : "";
       if (estPalettes) {
         // En Palettes, cliquer la zone Camion valide / dévalide toute la ligne (comme la pastille)
-        cells += `<td class="camion camion-valider" onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">${esc(c.camion)}</td>`;
+        cells += `<td class="camion camion-valider"${styleCam} onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">${esc(c.camion)}</td>`;
       } else if (editable) {
-        // En Commandes, le camion se choisit dans une liste déroulante
+        // En Commandes, le camion se choisit dans une liste déroulante (colorée selon la grille)
         cells += `<td class="camion">${selectCamionHTML(c.id, c.camion)}</td>`;
       } else {
-        cells += `<td class="camion">${esc(c.camion)}</td>`;
+        cells += `<td class="camion"${styleCam}>${esc(c.camion)}</td>`;
       }
 
       if (editable) {
