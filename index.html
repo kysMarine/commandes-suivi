@@ -505,15 +505,21 @@
     flex: 1 1 100%; background: var(--bg); border: 1px solid var(--accent); color: var(--text);
     padding: 7px 10px; border-radius: 7px; font-size: 14px; margin-top: 2px;
   }
-  /* Bloc d'un lot (texte + éventuels Bs/commentaire) dans une cellule produit */
+  /* Bloc d'un lot (texte + Bs/commentaire sur la MÊME ligne) dans une cellule produit */
   .lot-bloc + .lot-bloc { margin-top: 6px; }
-  /* Commentaire affiché dans une cellule produit */
-  .note-cell { margin-top: 4px; font-size: 12px; color: #e3b341; font-style: italic; line-height: 1.3; }
-  /* Belle sélection affichée dans une cellule produit */
+  /* Commentaire affiché en ligne, à côté du lot */
+  .note-cell { font-size: 12px; color: #e3b341; font-style: italic; line-height: 1.3; }
+  /* Belle sélection affichée en ligne, à côté du lot */
   .belle-cell {
-    display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700;
+    display: inline-block; font-size: 10px; font-weight: 700;
     text-transform: uppercase; letter-spacing: 0.3px; padding: 1px 6px; border-radius: 4px;
-    background: #173a3a; color: #4ad4d4;
+    background: #173a3a; color: #4ad4d4; vertical-align: middle;
+  }
+  /* Badge commentaire (rose) à côté du nom client dans l'onglet Commandes */
+  .comm-tag {
+    display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px;
+    margin-left: 6px; vertical-align: middle; background: #3a1a26; color: #f18ba0;
+    letter-spacing: 0.3px; font-weight: 700;
   }
 
   /* Panneau Traçabilité */
@@ -2179,10 +2185,12 @@
       }
 
       if (editable) {
-        // Nom éditable ; le marquage « Belle sélection » se fait désormais via la pastille Bs (Étoiles / Baby)
+        // Nom éditable ; Belle sélection (teal) et commentaires (rose) affichés en badges à côté du client
+        const tagsComm = (c.notes ? Object.values(c.notes) : [])
+          .map(t => `<span class="comm-tag">${esc(t)}</span>`).join("");
         cells += `<td class="client">
             <span class="client-edit" contenteditable data-id="${c.id}" data-champ="client">${esc(c.client)}</span>
-            <span class="client-meta">${tagSource(c.source)}${tagRajout}${tagBelle}</span>
+            <span class="client-meta">${tagSource(c.source)}${tagRajout}${tagBelle}${tagsComm}</span>
           </td>`;
       } else {
         cells += `<td class="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
@@ -2198,8 +2206,8 @@
           const contenu = lots.map((lot, i) => {
             const cls = (i % 2 === 0) ? "lot-a" : "lot-b";
             const key = rc.source + "|" + lot;
-            const belle = (c.belles && c.belles[key]) ? `<div class="belle-cell">Belle sélection</div>` : "";
-            const note = (c.notes && c.notes[key]) ? `<div class="note-cell">📝 ${esc(c.notes[key])}</div>` : "";
+            const belle = (c.belles && c.belles[key]) ? ` <span class="belle-cell">Belle sél.</span>` : "";
+            const note = (c.notes && c.notes[key]) ? ` <span class="note-cell">📝 ${esc(c.notes[key])}</span>` : "";
             return `<div class="lot-bloc"><span class="lot ${cls}">${esc(lot)}</span>${belle}${note}</div>`;
           }).join("");
           cells += `<td class="cell-prod-check">
@@ -2223,10 +2231,8 @@
           } else if (estPalettes) {
             cells += `<td></td>`;
           } else {
-            // Vue Commandes : éditable + commentaires affichés (non éditables)
-            const notesHtml = notesCat(c, cat)
-              .map(t => `<div class="note-cell" contenteditable="false">📝 ${esc(t)}</div>`).join("");
-            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur)}${notesHtml}</td>`;
+            // Vue Commandes : éditable (les commentaires sont affichés en badge près du client)
+            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur)}</td>`;
           }
         }
       }
