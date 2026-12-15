@@ -505,6 +505,8 @@
     flex: 1 1 100%; background: var(--bg); border: 1px solid var(--accent); color: var(--text);
     padding: 7px 10px; border-radius: 7px; font-size: 14px; margin-top: 2px;
   }
+  /* Bloc d'un lot (texte + éventuels Bs/commentaire) dans une cellule produit */
+  .lot-bloc + .lot-bloc { margin-top: 6px; }
   /* Commentaire affiché dans une cellule produit */
   .note-cell { margin-top: 4px; font-size: 12px; color: #e3b341; font-style: italic; line-height: 1.3; }
   /* Belle sélection affichée dans une cellule produit */
@@ -2187,21 +2189,24 @@
       }
 
       if (estVueProduit) {
-        // Vue produit : une colonne par référence, répartition du contenu par code
+        // Vue produit : une colonne par référence. Chaque lot est affiché séparément
+        // avec, le cas échéant, sa belle sélection et son commentaire propres.
         for (const rc of colsRef) {
-          const morceaux = morceauxParCode(c[rc.source], rc.code);
-          if (morceaux.length === 0) { cells += `<td></td>`; continue; }
-          const texte = morceaux.join(" ");
+          const lots = morceauxParCode(c[rc.source], rc.code);
+          if (lots.length === 0) { cells += `<td></td>`; continue; }
           const coche = !!checksAtelier[rc.code];
-          const note = (c.notes && c.notes[rc.source + "|" + rc.code]) ? c.notes[rc.source + "|" + rc.code] : "";
-          const noteHtml = note ? `<div class="note-cell">📝 ${esc(note)}</div>` : "";
-          const estBelleCell = !!(c.belles && c.belles[rc.source + "|" + rc.code]);
-          const belleHtml = estBelleCell ? `<div class="belle-cell">Belle sélection</div>` : "";
+          const contenu = lots.map((lot, i) => {
+            const cls = (i % 2 === 0) ? "lot-a" : "lot-b";
+            const key = rc.source + "|" + lot;
+            const belle = (c.belles && c.belles[key]) ? `<div class="belle-cell">Belle sélection</div>` : "";
+            const note = (c.notes && c.notes[key]) ? `<div class="note-cell">📝 ${esc(c.notes[key])}</div>` : "";
+            return `<div class="lot-bloc"><span class="lot ${cls}">${esc(lot)}</span>${belle}${note}</div>`;
+          }).join("");
           cells += `<td class="cell-prod-check">
               <label class="prod-wrap">
                 <input type="checkbox" class="chk-prod chk-atelier" ${coche ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
-                <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(texte)}</span>
-              </label>${belleHtml}${noteHtml}</td>`;
+                <span class="${coche ? "chk-coche-texte" : ""}">${contenu}</span>
+              </label></td>`;
         }
       } else {
         for (const cat of vue.cols) {
@@ -2361,7 +2366,8 @@
         const calibre = l.querySelector(".calibre").value.trim();
         if (!qte || !calibre) return;
         let code = conf.codeAuto || (conf.codes ? l.querySelector(".code").value : "");
-        belles[cat + "|" + code] = true;
+        const lot = `${qte}x${calibre}${code ? " " + code : ""}`; // clé unique par ligne
+        belles[cat + "|" + lot] = true;
       });
     });
     return belles;
@@ -2390,7 +2396,8 @@
         let code = "";
         if (conf.codes) code = l.querySelector(".code").value;
         else if (conf.codeAuto) code = conf.codeAuto;
-        notes[cat + "|" + code] = txt.value.trim();
+        const lot = `${qte}x${calibre}${code ? " " + code : ""}`; // clé unique par ligne
+        notes[cat + "|" + lot] = txt.value.trim();
       });
     });
     return notes;
@@ -2453,8 +2460,9 @@
       cont.innerHTML = "";
       const items = c ? parseCategorie(c[cat]) : [];
       if (items.length) items.forEach(v => {
-        const note = (c && c.notes) ? (c.notes[cat + "|" + v.code] || "") : "";
-        const belle = (c && c.belles) ? !!c.belles[cat + "|" + v.code] : false;
+        const lot = `${v.qte}x${v.calibre}${v.code ? " " + v.code : ""}`;
+        const note = (c && c.notes) ? (c.notes[cat + "|" + lot] || "") : "";
+        const belle = (c && c.belles) ? !!c.belles[cat + "|" + lot] : false;
         ajouterLigne(cat, Object.assign({}, v, { note, belle }));
       });
       else ajouterLigne(cat);
