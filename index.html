@@ -503,6 +503,10 @@
     padding: 8px 10px; border-radius: 7px; font-size: 15px; text-align: center;
   }
   .ligne-produit .mult { color: var(--text-dim); font-size: 14px; }
+  .ligne-produit input.calibre {
+    flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 7px; font-size: 15px;
+  }
   .ligne-produit select {
     flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border); color: var(--text);
     padding: 8px 10px; border-radius: 7px; font-size: 15px; cursor: pointer;
@@ -846,11 +850,15 @@
       <div class="lignes" id="lignes_fines"></div>
       <button type="button" class="btn-add" onclick="ajouterLigne('fines')">+ Ajouter une ligne</button>
     </div>
-    <div class="grid2">
-      <div class="field"><label class="cat-label"><span class="cat-chip" style="background:var(--c-easy)"></span> Easy</label><input id="f_easy"></div>
-      <div class="field"><label class="cat-label"><span class="cat-chip" style="background:var(--c-coffrets)"></span> Coffrets</label><input id="f_coffrets"></div>
+    <div class="field">
+      <label class="cat-label"><span class="cat-chip" style="background:var(--c-easy)"></span> Easy</label>
+      <div class="lignes" id="lignes_easy"></div>
+      <button type="button" class="btn-add" onclick="ajouterLigne('easy')">+ Ajouter une ligne</button>
     </div>
-    <div class="field"><label class="cat-label"><span class="cat-chip" style="background:var(--c-cadeaux)"></span> Cadeaux</label><input id="f_cadeaux"></div>
+    <div class="grid2">
+      <div class="field"><label class="cat-label"><span class="cat-chip" style="background:var(--c-coffrets)"></span> Coffrets</label><input id="f_coffrets"></div>
+      <div class="field"><label class="cat-label"><span class="cat-chip" style="background:var(--c-cadeaux)"></span> Cadeaux</label><input id="f_cadeaux"></div>
+    </div>
     <div class="options-commande">
       <label class="checkbox-label">
         <input type="checkbox" id="opt_rajout"> Rajout
@@ -1716,6 +1724,22 @@
     fermerCalendrier();
   }
 
+  // Libellé de journée (ex. "Mercredi 24") à partir d'un objet Date
+  function libelleDepuisDate(d) {
+    const jour = JOURS_SEMAINE[d.getDay()];
+    return jour.charAt(0).toUpperCase() + jour.slice(1) + " " + d.getDate();
+  }
+
+  // Clic sur un jour du calendrier : bascule sur cette date.
+  // Si une journée existe déjà pour cette date on la reprend, sinon on crée son libellé.
+  function choisirDateCalendrier(cle) {
+    if (!cle) return;
+    const existante = listeJournees().find(j => j.cle === cle);
+    if (existante) { changerJournee(existante.libelle); return; }
+    const d = new Date(cle + "T12:00:00");
+    changerJournee(libelleDepuisDate(d));
+  }
+
   function journeePrecedente() {
     const journees = listeJournees();
     const idx = journees.findIndex(j => j.libelle === journeeAffichee);
@@ -1764,6 +1788,11 @@
     const parCle = {};
     journees.forEach(j => { if (j.cle) parCle[j.cle] = j.libelle; });
     const aujCle = cleDate(new Date());
+    // Clé de la journée actuellement affichée (pour surligner le jour, même sans commande)
+    const detAff = journeeAffichee ? detecterDateLigne(journeeAffichee) : null;
+    const cleAffichee = detAff
+      ? cleDate(calculerVraieDate(detAff.jourSemaine, detAff.numero, new Date()))
+      : null;
 
     let html = "";
     const entetes = ["L","M","M","J","V","S","D"];
@@ -1781,10 +1810,10 @@
       const aCommandes = !!parCle[cle];
       const classes = ["cal-jour"];
       if (cle === aujCle) classes.push("aujourdhui");
-      if (aCommandes && parCle[cle] === journeeAffichee) classes.push("actif");
+      if (cle === cleAffichee) classes.push("actif");
       if (aCommandes) classes.push("a-commandes");
-      const onclick = aCommandes ? `onclick="changerJournee('${parCle[cle].replace(/'/g,"\\'")}')"` : "";
-      html += `<div class="${classes.join(" ")}" ${onclick}>${jour}</div>`;
+      // Tous les jours sont cliquables : on bascule sur cette date (journée existante ou nouvelle)
+      html += `<div class="${classes.join(" ")}" onclick="choisirDateCalendrier('${cle}')">${jour}</div>`;
     }
     grid.innerHTML = html;
   }
@@ -2134,27 +2163,13 @@
   // ======================================================
   //  CONFIG des catégories structurées (calibres + codes)
   // ======================================================
+  // Le format (calibre) est désormais un champ libre ; seul le code reste un choix (menu).
   const CONFIG_PRODUITS = {
-    etoiles: {
-      calibres: ["12","24","48","96"],
-      codes: ["En1","En2","En3","En4"],
-      codeAuto: null
-    },
-    baby: {
-      calibres: ["6","12","24","48","96"],
-      codes: null,                // pas de menu code
-      codeAuto: "bbk"             // toujours bbk
-    },
-    kys: {
-      calibres: ["1kg","3kg","12","24","48","96"],
-      codes: ["K1","K2","K3","K4"],
-      codeAuto: null
-    },
-    fines: {
-      calibres: ["9","12","24","48","96","150","200"],
-      codes: ["F1","F2","F3","F4"],
-      codeAuto: null
-    }
+    etoiles: { codes: ["En1","En2","En3","En4"], codeAuto: null },
+    baby:    { codes: null, codeAuto: "bbk" },   // pas de code à choisir : toujours bbk
+    kys:     { codes: ["K1","K2","K3","K4"], codeAuto: null },
+    fines:   { codes: ["F1","F2","F3","F4"], codeAuto: null },
+    easy:    { codes: ["Easy2","Easy3"], codeAuto: null }
   };
 
   // Crée une ligne de saisie (nombre + calibre + code) pour une catégorie
@@ -2164,8 +2179,6 @@
     const ligne = document.createElement("div");
     ligne.className = "ligne-produit";
 
-    const optsCalibre = conf.calibres.map(c =>
-      `<option value="${c}">${c}</option>`).join("");
     const selCode = conf.codes
       ? `<select class="code">${conf.codes.map(c => `<option value="${c}">${c}</option>`).join("")}</select>`
       : "";
@@ -2173,7 +2186,7 @@
     ligne.innerHTML = `
       <input class="qte" type="number" inputmode="numeric" placeholder="0">
       <span class="mult">×</span>
-      <select class="calibre">${optsCalibre}</select>
+      <input class="calibre" type="text" placeholder="format" autocomplete="off">
       ${selCode}
       <button type="button" class="btn-del" title="Retirer" onclick="this.parentElement.remove()">✕</button>
     `;
@@ -2194,8 +2207,8 @@
     const morceaux = [];
     lignes.forEach(l => {
       const qte = l.querySelector(".qte").value.trim();
-      const calibre = l.querySelector(".calibre").value;
-      if (!qte) return; // ligne vide ignorée
+      const calibre = l.querySelector(".calibre").value.trim();
+      if (!qte || !calibre) return; // ligne incomplète ignorée
       let code = "";
       if (conf.codes) {
         code = l.querySelector(".code").value;
@@ -2233,14 +2246,14 @@
     // Champs simples
     document.getElementById("f_camion").value = c ? (c.camion || "") : "";
     document.getElementById("f_client").value = c ? (c.client || "") : "";
-    ["easy","coffrets","cadeaux"].forEach(f =>
+    ["coffrets","cadeaux"].forEach(f =>
       document.getElementById("f_"+f).value = c ? (c[f] || "") : "");
     // Cases à cocher
     document.getElementById("opt_rajout").checked = c ? !!c.rajout : false;
     document.getElementById("opt_belle").checked = c ? !!c.belle : false;
 
     // Zones structurées : pré-remplies en modification, une ligne vierge sinon
-    ["etoiles","baby","kys","fines"].forEach(cat => {
+    ["etoiles","baby","kys","fines","easy"].forEach(cat => {
       const cont = document.getElementById("lignes_" + cat);
       cont.innerHTML = "";
       const items = c ? parseCategorie(c[cat]) : [];
@@ -2266,8 +2279,8 @@
         rajout: estRajout ? true : null,
         belle: estBelle ? true : null
       };
-      ["etoiles","baby","kys","fines"].forEach(cat => maj[cat] = lireLignes(cat));
-      ["easy","coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
+      ["etoiles","baby","kys","fines","easy"].forEach(cat => maj[cat] = lireLignes(cat));
+      ["coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
       db.ref("commandes/" + editCommandeId).update(maj);
       editCommandeId = null;
       fermerModale("overlayCommande");
@@ -2305,8 +2318,8 @@
     if (estRajout) cmd.rajout = true;
     if (estBelle) cmd.belle = true;
 
-    ["etoiles","baby","kys","fines"].forEach(cat => cmd[cat] = lireLignes(cat));
-    ["easy","coffrets","cadeaux"].forEach(cat => cmd[cat] = document.getElementById("f_"+cat).value.trim());
+    ["etoiles","baby","kys","fines","easy"].forEach(cat => cmd[cat] = lireLignes(cat));
+    ["coffrets","cadeaux"].forEach(cat => cmd[cat] = document.getElementById("f_"+cat).value.trim());
 
     db.ref("commandes").push(cmd);
     // Si on a créé une nouvelle journée, basculer dessus
