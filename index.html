@@ -498,14 +498,21 @@
   /* Lignes de produits structurées (nombre + menus déroulants) */
   .lignes { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
   .ligne-produit { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .ligne-produit .chk-note { display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
-  .ligne-produit .chk-note input { width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent); }
+  .ligne-produit .chk-stack { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; flex-shrink: 0; }
+  .ligne-produit .chk-stack .chk-lab { font-size: 10px; font-weight: 800; color: var(--text-dim); line-height: 1; }
+  .ligne-produit .chk-stack input { width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent); margin: 0; }
   .ligne-produit .note-texte {
     flex: 1 1 100%; background: var(--bg); border: 1px solid var(--accent); color: var(--text);
     padding: 7px 10px; border-radius: 7px; font-size: 14px; margin-top: 2px;
   }
   /* Commentaire affiché dans une cellule produit */
   .note-cell { margin-top: 4px; font-size: 12px; color: #e3b341; font-style: italic; line-height: 1.3; }
+  /* Belle sélection affichée dans une cellule produit */
+  .belle-cell {
+    display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.3px; padding: 1px 6px; border-radius: 4px;
+    background: #173a3a; color: #4ad4d4;
+  }
 
   /* Panneau Traçabilité */
   #panneauTracabilite { padding: 12px 16px 30px; }
@@ -597,7 +604,7 @@
   /* Menu déroulant Camion dans le tableau Commandes */
   .select-camion-cell {
     background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    padding: 6px 6px; border-radius: 6px; font-size: 14px; cursor: pointer; width: 146px; max-width: 146px;
+    padding: 6px 6px; border-radius: 6px; font-size: 14px; cursor: pointer; width: 172px; max-width: 172px;
   }
   .select-camion-cell:focus { outline: none; border-color: var(--accent); }
   /* Client éditable + contrôle belle sélection */
@@ -906,9 +913,6 @@
     <div class="options-commande">
       <label class="checkbox-label">
         <input type="checkbox" id="opt_rajout"> Rajout
-      </label>
-      <label class="checkbox-label">
-        <input type="checkbox" id="opt_belle"> Belle sélection
       </label>
     </div>
     <div class="modal-actions">
@@ -2191,31 +2195,33 @@
           const coche = !!checksAtelier[rc.code];
           const note = (c.notes && c.notes[rc.source + "|" + rc.code]) ? c.notes[rc.source + "|" + rc.code] : "";
           const noteHtml = note ? `<div class="note-cell">📝 ${esc(note)}</div>` : "";
+          const estBelleCell = !!(c.belles && c.belles[rc.source + "|" + rc.code]);
+          const belleHtml = estBelleCell ? `<div class="belle-cell">Belle sélection</div>` : "";
           cells += `<td class="cell-prod-check">
               <label class="prod-wrap">
                 <input type="checkbox" class="chk-prod chk-atelier" ${coche ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
                 <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(texte)}</span>
-              </label>${noteHtml}</td>`;
+              </label>${belleHtml}${noteHtml}</td>`;
         }
       } else {
         for (const cat of vue.cols) {
           const valeur = c[cat] || "";
           const aValeur = String(valeur).trim().length > 0;
-          const notesC = notesCat(c, cat);
-          const notesHtml = notesC.map(t => `<div class="note-cell">📝 ${esc(t)}</div>`).join("");
           if (estPalettes && aValeur) {
-            // Palettes : case de contrôle final (checks)
+            // Palettes : case de contrôle final (checks) — sans commentaire
             const coche = !!checks[cat];
             cells += `<td class="cell-prod-check" data-id="${c.id}" data-champ="${cat}">
                 <label class="prod-wrap">
                   <input type="checkbox" class="chk-prod" ${coche ? "checked" : ""} onclick="cocherProduit('${c.id}', '${cat}', this.checked)">
                   <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(valeur)}</span>
-                </label>${notesHtml}</td>`;
+                </label></td>`;
           } else if (estPalettes) {
             cells += `<td></td>`;
           } else {
-            // Vue Commandes : éditable, pas de case
-            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur)}</td>`;
+            // Vue Commandes : éditable + commentaires affichés (non éditables)
+            const notesHtml = notesCat(c, cat)
+              .map(t => `<div class="note-cell" contenteditable="false">📝 ${esc(t)}</div>`).join("");
+            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur)}${notesHtml}</td>`;
           }
         }
       }
@@ -2271,7 +2277,10 @@
   function onCellBlur(e) {
     const td = e.target;
     const id = td.dataset.id, champ = td.dataset.champ;
-    let val = td.textContent;
+    // On ne lit que le contenu éditable : on exclut le commentaire (.note-cell, non éditable)
+    let val = Array.from(td.childNodes)
+      .filter(n => !(n.nodeType === 1 && n.classList && n.classList.contains("note-cell")))
+      .map(n => n.textContent).join("");
     if (champ === "client") val = val.replace(/\s*(TG|manuel|rajout|Belle sélection)\s*$/gi,"").replace(/\s*(TG|manuel|rajout|Belle sélection)\s*$/gi,"").trim();
     val = val.trim();
     if (!db) return;
@@ -2308,12 +2317,18 @@
       ? `<select class="code">${conf.codes.map(c => `<option value="${c}">${c}</option>`).join("")}</select>`
       : "";
 
+    // « Bs » (belle sélection) seulement pour Étoiles et Baby ; « C » (commentaire) pour toutes
+    const caseBs = (cat === "etoiles" || cat === "baby")
+      ? `<label class="chk-stack" title="Belle sélection"><span class="chk-lab">Bs</span><input type="checkbox" class="bs-toggle"></label>`
+      : "";
+
     ligne.innerHTML = `
       <input class="qte" type="number" inputmode="numeric" placeholder="0">
       <span class="mult">×</span>
       <input class="calibre" type="text" placeholder="format" autocomplete="off">
       ${selCode}
-      <label class="chk-note" title="Ajouter un commentaire à cette ligne"><input type="checkbox" class="note-toggle" onchange="toggleNoteLigne(this)"></label>
+      ${caseBs}
+      <label class="chk-stack" title="Ajouter un commentaire à cette ligne"><span class="chk-lab">C</span><input type="checkbox" class="note-toggle" onchange="toggleNoteLigne(this)"></label>
       <button type="button" class="btn-del" title="Retirer" onclick="this.parentElement.remove()">✕</button>
       <input class="note-texte" type="text" placeholder="Commentaire visible dans la case…" style="display:none;">
     `;
@@ -2324,12 +2339,32 @@
       if (valeurs.qte != null) ligne.querySelector(".qte").value = valeurs.qte;
       if (valeurs.calibre) ligne.querySelector(".calibre").value = valeurs.calibre;
       if (valeurs.code && ligne.querySelector(".code")) ligne.querySelector(".code").value = valeurs.code;
+      const bs = ligne.querySelector(".bs-toggle");
+      if (bs && valeurs.belle) bs.checked = true;
       if (valeurs.note) {
         ligne.querySelector(".note-toggle").checked = true;
         const t = ligne.querySelector(".note-texte");
         t.style.display = ""; t.value = valeurs.note;
       }
     }
+  }
+
+  // Construit l'objet des belles sélections par ligne { "cat|code": true } (Étoiles & Baby)
+  function collecterBelles() {
+    const belles = {};
+    ["etoiles","baby"].forEach(cat => {
+      const conf = CONFIG_PRODUITS[cat];
+      document.querySelectorAll("#lignes_" + cat + " .ligne-produit").forEach(l => {
+        const bs = l.querySelector(".bs-toggle");
+        if (!bs || !bs.checked) return;
+        const qte = l.querySelector(".qte").value.trim();
+        const calibre = l.querySelector(".calibre").value.trim();
+        if (!qte || !calibre) return;
+        let code = conf.codeAuto || (conf.codes ? l.querySelector(".code").value : "");
+        belles[cat + "|" + code] = true;
+      });
+    });
+    return belles;
   }
 
   // Affiche/masque le champ commentaire d'une ligne selon sa case à cocher
@@ -2409,9 +2444,8 @@
     document.getElementById("f_client").value = c ? (c.client || "") : "";
     ["coffrets","cadeaux"].forEach(f =>
       document.getElementById("f_"+f).value = c ? (c[f] || "") : "");
-    // Cases à cocher
+    // Case Rajout
     document.getElementById("opt_rajout").checked = c ? !!c.rajout : false;
-    document.getElementById("opt_belle").checked = c ? !!c.belle : false;
 
     // Zones structurées : pré-remplies en modification, une ligne vierge sinon
     ["etoiles","baby","kys","fines","easy"].forEach(cat => {
@@ -2420,7 +2454,8 @@
       const items = c ? parseCategorie(c[cat]) : [];
       if (items.length) items.forEach(v => {
         const note = (c && c.notes) ? (c.notes[cat + "|" + v.code] || "") : "";
-        ajouterLigne(cat, Object.assign({}, v, { note }));
+        const belle = (c && c.belles) ? !!c.belles[cat + "|" + v.code] : false;
+        ajouterLigne(cat, Object.assign({}, v, { note, belle }));
       });
       else ajouterLigne(cat);
     });
@@ -2433,7 +2468,8 @@
     if (!client) { alert("Le nom du client est obligatoire."); return; }
 
     const estRajout = document.getElementById("opt_rajout").checked;
-    const estBelle = document.getElementById("opt_belle").checked;
+    const bellesMaj = collecterBelles();
+    const aBelle = Object.keys(bellesMaj).length > 0;
 
     // --- MODE MODIFICATION : met à jour la commande existante (journée/source/date conservées) ---
     if (editCommandeId && commandes[editCommandeId]) {
@@ -2441,7 +2477,8 @@
         camion: document.getElementById("f_camion").value.trim(),
         client: client,
         rajout: estRajout ? true : null,
-        belle: estBelle ? true : null
+        belle: aBelle ? true : null,          // indicateur global (tag onglet Commandes)
+        belles: aBelle ? bellesMaj : null     // détail par ligne (vues produit)
       };
       ["etoiles","baby","kys","fines","easy"].forEach(cat => maj[cat] = lireLignes(cat));
       ["coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
@@ -2482,7 +2519,7 @@
       dateCreation: dateCreation
     };
     if (estRajout) cmd.rajout = true;
-    if (estBelle) cmd.belle = true;
+    if (aBelle) { cmd.belle = true; cmd.belles = bellesMaj; }
 
     ["etoiles","baby","kys","fines","easy"].forEach(cat => cmd[cat] = lireLignes(cat));
     ["coffrets","cadeaux"].forEach(cat => cmd[cat] = document.getElementById("f_"+cat).value.trim());
