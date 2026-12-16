@@ -524,15 +524,22 @@
 
   /* Panneau Traçabilité */
   #panneauTracabilite { padding: 12px 16px 30px; }
-  .traca-barre { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .traca-barre { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
   .traca-titre { font-size: 16px; font-weight: 700; color: var(--text); }
+  .traca-couleurs { display: inline-flex; gap: 5px; align-items: center; }
+  .swatch {
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border);
+    cursor: pointer; padding: 0; transition: transform .1s;
+  }
+  .swatch:hover { transform: scale(1.15); border-color: var(--text); }
   .traca-zone {
-    width: 100%; min-height: 60vh; resize: vertical;
+    width: 100%; min-height: 60vh; resize: vertical; overflow: auto;
     background: var(--surface); border: 1px solid var(--border); color: var(--text);
     border-radius: 10px; padding: 14px 16px; font-size: 15px; line-height: 1.5;
-    font-family: inherit;
+    font-family: inherit; white-space: pre-wrap;
   }
   .traca-zone:focus { outline: none; border-color: var(--accent); }
+  .traca-zone:empty:before { content: attr(data-placeholder); color: var(--text-dim); }
   /* Zone d'impression (cachée à l'écran, visible seulement à l'impression) */
   #tracaPrint { display: none; }
   @media print {
@@ -606,9 +613,25 @@
   }
   /* Lots alternés (blanc / gris) pour les cellules à plusieurs références */
   /* Chaque lot est insécable : « 4x48 En3 » ne peut pas être coupé en deux lignes */
+  /* Toast d'annulation (Ctrl+Z) */
+  .toast-undo {
+    position: fixed; bottom: 22px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5); opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; z-index: 10000; max-width: 90vw;
+  }
+  .toast-undo.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
   .lot { white-space: nowrap; }
-  .lot-a { color: var(--text); }
-  .lot-b { color: var(--text-dim); }
+  .lot-a { color: var(--text); }                 /* 1er lot : blanc */
+  .lot-b { color: var(--text-dim); }             /* alterné par défaut : gris */
+  .lot-b.c-etoiles { color: var(--c-etoiles); }  /* Étoiles : orange */
+  .lot-b.c-baby    { color: var(--c-baby); }     /* Baby : violet clair */
+  .lot-b.c-kys     { color: var(--c-kys); }      /* Kys : bleu */
+  .lot-b.c-fines   { color: var(--c-fines); }    /* Fines : vert */
+  .lot-b.c-easy    { color: var(--c-easy); }     /* Easy : gris */
   /* Menu déroulant Camion dans le tableau Commandes */
   .select-camion-cell {
     background: var(--bg); border: 1px solid var(--border); color: var(--text);
@@ -783,9 +806,17 @@
   <div id="panneauTracabilite" style="display:none;">
     <div class="traca-barre">
       <span class="traca-titre" id="tracaLabel">Traçabilité</span>
+      <div class="traca-couleurs" title="Sélectionne du texte puis choisis une couleur">
+        <button type="button" class="swatch" style="background:#e6e6e6" onmousedown="event.preventDefault()" onclick="couleurTraca('#e6e6e6')" title="Blanc"></button>
+        <button type="button" class="swatch" style="background:#f18ba0" onmousedown="event.preventDefault()" onclick="couleurTraca('#f18ba0')" title="Rose"></button>
+        <button type="button" class="swatch" style="background:#e0a93b" onmousedown="event.preventDefault()" onclick="couleurTraca('#e0a93b')" title="Orange"></button>
+        <button type="button" class="swatch" style="background:#6fae6f" onmousedown="event.preventDefault()" onclick="couleurTraca('#6fae6f')" title="Vert"></button>
+        <button type="button" class="swatch" style="background:#4a8fd4" onmousedown="event.preventDefault()" onclick="couleurTraca('#4a8fd4')" title="Bleu"></button>
+        <button type="button" class="swatch" style="background:#d98aab" onmousedown="event.preventDefault()" onclick="couleurTraca('#d98aab')" title="Violet"></button>
+      </div>
       <button class="btn" onclick="imprimerTracabilite()">🖨 Imprimer / Enregistrer en PDF</button>
     </div>
-    <textarea id="tracaTexte" class="traca-zone" placeholder="Notez ici les informations de traçabilité…" oninput="sauverTracabilite()"></textarea>
+    <div id="tracaTexte" class="traca-zone" contenteditable="true" data-placeholder="Notez ici les informations de traçabilité…" oninput="sauverTracabilite()"></div>
   </div>
 </div>
 
@@ -1922,22 +1953,69 @@
     return `<select class="select-camion-cell"${style} onchange="changerCamion('${id}', this.value)">${opts}</select>`;
   }
 
+  // ======================================================
+  //  ANNULATION (Ctrl+Z) — jusqu'à 15 retours sur les commandes
+  // ======================================================
+  let historiqueUndo = [];
+  const MAX_UNDO = 15;
+  function pousserUndo(revert, libelle) {
+    if (!db) return;
+    historiqueUndo.push({ revert, libelle });
+    if (historiqueUndo.length > MAX_UNDO) historiqueUndo.shift();
+  }
+  function annulerDerniere() {
+    const action = historiqueUndo.pop();
+    if (!action) { afficherToast("Rien à annuler"); return; }
+    try {
+      action.revert();
+      const reste = historiqueUndo.length ? ` — ${historiqueUndo.length} restant${historiqueUndo.length > 1 ? "s" : ""}` : "";
+      afficherToast("↶ Annulé : " + (action.libelle || "action") + reste);
+    } catch (e) { afficherToast("Annulation impossible"); }
+  }
+  let toastTimer = null;
+  function afficherToast(msg) {
+    let t = document.getElementById("toastUndo");
+    if (!t) { t = document.createElement("div"); t.id = "toastUndo"; t.className = "toast-undo"; document.body.appendChild(t); }
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+  // Snapshot sans la propriété 'id' (ajoutée en mémoire, absente de la base)
+  function snapshot(obj) { const o = JSON.parse(JSON.stringify(obj)); delete o.id; return o; }
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
+      const t = e.target;
+      const tag = (t.tagName || "").toLowerCase();
+      // Dans un champ éditable (saisie, traçabilité, cellule en cours d'édition) : Ctrl+Z natif
+      if (t.isContentEditable || tag === "input" || tag === "textarea" || tag === "select") return;
+      e.preventDefault();
+      annulerDerniere();
+    }
+  });
+
   function changerCamion(id, valeur) {
     if (!db) return;
+    const avant = commandes[id] ? (commandes[id].camion || "") : "";
+    if (valeur === avant) return;
+    pousserUndo(() => db.ref("commandes/" + id + "/camion").set(avant || null), "camion");
     db.ref("commandes/" + id + "/camion").set(valeur);
   }
 
 
   // Colore en alternance (blanc / gris) chaque lot d'une cellule à plusieurs références
-  function colorerLots(texte) {
+  function colorerLots(texte, cat) {
     if (!texte) return "";
     // Chaque lot (ex. « 4x48 En3 ») est enveloppé dans un span insécable : il ne peut pas
     // être coupé en plein milieu. Les lots restent séparés par une espace sécable, donc le
     // retour à la ligne ne se fait qu'ENTRE deux lots si la colonne est trop étroite.
+    // L'alternance : blanc (lot-a) puis la couleur du liseret de la colonne (lot-b.c-<cat>).
+    const cc = cat ? " c-" + cat : "";
     let i = 0;
     return esc(String(texte)).replace(
       /\d+\s*x\s*\d+\s*(?:kg)?(?:\s*[A-Za-zÉéÈèÀàÊêÎîÔôÛû]+\d*)?/g,
-      (m) => `<span class="lot lot-${(i++ % 2 === 0) ? "a" : "b"}">${m.trim()}</span>`
+      (m) => `<span class="lot ${(i++ % 2 === 0) ? "lot-a" : "lot-b" + cc}">${m.trim()}</span>`
     );
   }
 
@@ -2019,7 +2097,7 @@
       const t = document.getElementById("tracaTexte");
       if (!t) return;
       const val = snap.val() || "";
-      if (document.activeElement !== t) t.value = val; // ne pas écraser pendant la frappe
+      if (document.activeElement !== t) t.innerHTML = val; // ne pas écraser pendant la frappe
     });
   }
 
@@ -2028,15 +2106,24 @@
     clearTimeout(tracaSaveTimer);
     tracaSaveTimer = setTimeout(() => {
       const t = document.getElementById("tracaTexte");
-      if (t) db.ref("tracabilite/" + tracaSlug).set(t.value);
+      if (t) db.ref("tracabilite/" + tracaSlug).set(t.innerHTML);
     }, 500);
   }
 
+  // Change la couleur du texte actuellement sélectionné dans la zone de traçabilité
+  function couleurTraca(couleur) {
+    try {
+      document.execCommand("styleWithCSS", false, true);
+      document.execCommand("foreColor", false, couleur);
+    } catch (e) {}
+    sauverTracabilite();
+  }
+
   function imprimerTracabilite() {
-    const texte = document.getElementById("tracaTexte").value || "";
+    const html = document.getElementById("tracaTexte").innerHTML || "";
     const zone = document.getElementById("tracaPrint");
     zone.innerHTML = `<h1>Traçabilité — ${esc(journeeAffichee || "")}</h1>`
-      + `<div class="traca-print-corps">${esc(texte)}</div>`;
+      + `<div class="traca-print-corps">${html}</div>`;
     document.body.classList.add("impression-traca");
     window.print();
   }
@@ -2204,7 +2291,7 @@
           if (lots.length === 0) { cells += `<td></td>`; continue; }
           const coche = !!checksAtelier[rc.code];
           const contenu = lots.map((lot, i) => {
-            const cls = (i % 2 === 0) ? "lot-a" : "lot-b";
+            const cls = (i % 2 === 0) ? "lot-a" : "lot-b c-" + rc.source;
             const key = rc.source + "|" + lot;
             const belle = (c.belles && c.belles[key]) ? ` <span class="belle-cell">Belle sél.</span>` : "";
             const note = (c.notes && c.notes[key]) ? ` <span class="note-cell">📝 ${esc(c.notes[key])}</span>` : "";
@@ -2226,13 +2313,13 @@
             cells += `<td class="cell-prod-check" data-id="${c.id}" data-champ="${cat}">
                 <label class="prod-wrap">
                   <input type="checkbox" class="chk-prod" ${coche ? "checked" : ""} onclick="cocherProduit('${c.id}', '${cat}', this.checked)">
-                  <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(valeur)}</span>
+                  <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(valeur, cat)}</span>
                 </label></td>`;
           } else if (estPalettes) {
             cells += `<td></td>`;
           } else {
             // Vue Commandes : éditable (les commentaires sont affichés en badge près du client)
-            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur)}</td>`;
+            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur, cat)}</td>`;
           }
         }
       }
@@ -2257,12 +2344,16 @@
   // --- Cases à cocher (Palettes), stockées dans Firebase, partagées en temps réel ---
   function cocherProduit(id, cat, etat) {
     if (!db) return;
+    const avant = (commandes[id] && commandes[id].checks && commandes[id].checks[cat]) ? true : null;
+    pousserUndo(() => db.ref(`commandes/${id}/checks/${cat}`).set(avant), "case Palettes");
     db.ref(`commandes/${id}/checks/${cat}`).set(etat ? true : null);
   }
   function cocherClient(id, etat) {
     if (!db) return;
     const c = commandes[id];
     if (!c) return;
+    const avantChecks = c.checks ? JSON.parse(JSON.stringify(c.checks)) : null;
+    pousserUndo(() => db.ref(`commandes/${id}/checks`).set(avantChecks), "validation client");
     // Cocher/décocher le client coche/décoche tous ses produits remplis
     const prodsRemplis = CATEGORIES.filter(cat => c[cat] && String(c[cat]).trim().length > 0);
     const maj = {};
@@ -2272,6 +2363,8 @@
   // Case d'atelier (sous-onglets produit) : indépendante de Palettes, mais partagée en temps réel
   function cocherAtelier(id, cat, etat) {
     if (!db) return;
+    const avant = (commandes[id] && commandes[id].checksAtelier && commandes[id].checksAtelier[cat]) ? true : null;
+    pousserUndo(() => db.ref(`commandes/${id}/checksAtelier/${cat}`).set(avant), "case atelier");
     db.ref(`commandes/${id}/checksAtelier/${cat}`).set(etat ? true : null);
   }
 
@@ -2296,13 +2389,20 @@
     val = val.trim();
     if (!db) return;
     const ancienne = commandes[id] ? (commandes[id][champ] || "") : "";
-    if (val !== ancienne) db.ref(`commandes/${id}/${champ}`).set(val);
+    if (val !== ancienne) {
+      pousserUndo(() => db.ref(`commandes/${id}/${champ}`).set(ancienne || null), "modification " + champ);
+      db.ref(`commandes/${id}/${champ}`).set(val);
+    }
   }
 
   function supprimerCommande(id) {
     const c = commandes[id];
     const nom = c && c.client ? c.client : "cette commande";
-    if (confirm(`Supprimer la commande de "${nom}" ?`)) db.ref(`commandes/${id}`).remove();
+    if (confirm(`Supprimer la commande de "${nom}" ?`)) {
+      const avant = c ? snapshot(c) : null;
+      pousserUndo(() => { if (avant) db.ref(`commandes/${id}`).set(avant); }, "suppression de " + nom);
+      db.ref(`commandes/${id}`).remove();
+    }
   }
 
   // ======================================================
@@ -2498,6 +2598,9 @@
       ["coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
       const notesMaj = collecterNotes();
       maj.notes = Object.keys(notesMaj).length ? notesMaj : null;
+      const avantCmd = commandes[editCommandeId] ? snapshot(commandes[editCommandeId]) : null;
+      const idFige = editCommandeId;
+      if (avantCmd) pousserUndo(() => db.ref("commandes/" + idFige).set(avantCmd), "modification commande");
       db.ref("commandes/" + editCommandeId).update(maj);
       editCommandeId = null;
       fermerModale("overlayCommande");
@@ -2540,7 +2643,9 @@
     const notesNouv = collecterNotes();
     if (Object.keys(notesNouv).length) cmd.notes = notesNouv;
 
-    db.ref("commandes").push(cmd);
+    const refNouv = db.ref("commandes").push();
+    pousserUndo(() => db.ref("commandes/" + refNouv.key).remove(), "nouvelle commande");
+    refNouv.set(cmd);
     // Si on a créé une nouvelle journée, basculer dessus
     if (!journeeAffichee) { journeeAffichee = journeeCible; majLabelJournee(); }
     fermerModale("overlayCommande");
