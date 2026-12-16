@@ -764,7 +764,7 @@
     <button class="btn-aujourdhui" onclick="allerAujourdhui()">Aujourd'hui</button>
   </div>
   <div class="toolbar">
-    <button class="btn" onclick="ouvrirModaleCommande()">+ Nouvelle commande</button>
+    <button class="btn" id="btnNouvelleCommande" onclick="ouvrirModaleCommande()">+ Nouvelle commande</button>
     <input class="search" id="search" placeholder="Rechercher un client…" oninput="rendreCommandes()">
     <span class="count" id="count"></span>
     <button class="btn btn-ghost" id="btnPleinEcran" onclick="entrerPleinEcran()" title="Afficher les commandes en plein écran">⛶ Plein écran</button>
@@ -1102,6 +1102,7 @@
 
   let utilisateurs = {};       // { uid: {email, statut, role, ...} }
   let utilisateurCourant = null; // fiche du user connecté
+  let peutModifierCommandes = false; // admin + responsable ; les employés ne peuvent pas créer/modifier
   let ecouteUtilisateurs = false;
   let clientsListe = {};       // { slug: {nom} }
   let amorçageClientsFait = false;
@@ -1179,8 +1180,12 @@
       // Onglets Utilisateurs et Clients visibles seulement pour les admins
       const estAdmin = (u.role === "admin");
       const peutGererClients = (u.role === "admin" || u.role === "responsable");
+      // Les employés ne peuvent pas créer ni modifier de commande
+      peutModifierCommandes = (u.role === "admin" || u.role === "responsable");
       document.getElementById("tabBtnUsers").style.display = estAdmin ? "inline-block" : "none";
       document.getElementById("tabBtnClients").style.display = peutGererClients ? "inline-block" : "none";
+      document.getElementById("btnNouvelleCommande").style.display = peutModifierCommandes ? "inline-block" : "none";
+      if (ecouteActive) rendreCommandes(); // réapplique les droits si le rôle a changé
       if (!ecouteActive) { ecouter(); ecouteActive = true; }
       if (u.role === "admin" && !ecouteUtilisateurs) { ecouterUtilisateurs(); ecouteUtilisateurs = true; }
     } else {
@@ -2253,7 +2258,7 @@
 
       let cells = "";
       // Seul l'onglet Commandes est éditable ; toutes les autres vues sont en lecture seule (cases uniquement)
-      const editable = (vueCommandes === "toutes");
+      const editable = (vueCommandes === "toutes") && peutModifierCommandes;
 
       if (avecCaseClient) {
         // Pastille : toute la cellule est cliquable (grande cible tactile) pour valider la ligne entière
@@ -2320,8 +2325,9 @@
           } else if (estPalettes) {
             cells += `<td></td>`;
           } else {
-            // Vue Commandes : éditable (les commentaires sont affichés en badge près du client)
-            cells += `<td contenteditable data-id="${c.id}" data-champ="${cat}">${colorerLots(valeur, cat)}</td>`;
+            // Vue Commandes : éditable seulement si l'utilisateur en a le droit (pas les employés)
+            const edit = editable ? ` contenteditable data-id="${c.id}" data-champ="${cat}"` : "";
+            cells += `<td${edit}>${colorerLots(valeur, cat)}</td>`;
           }
         }
       }
@@ -2547,6 +2553,7 @@
   // Ouvre la modale commande en création (sans id) ou en modification (avec id existant)
   function ouvrirModaleCommande(id) {
     if (!db) { alert("Firebase n'est pas connecté."); return; }
+    if (!peutModifierCommandes) { alert("Votre rôle ne permet pas de créer ou modifier une commande."); return; }
     editCommandeId = (id && commandes[id]) ? id : null;
     const c = editCommandeId ? commandes[editCommandeId] : null;
 
@@ -2580,6 +2587,7 @@
   }
 
   function enregistrerCommande() {
+    if (!peutModifierCommandes) { alert("Votre rôle ne permet pas de créer ou modifier une commande."); return; }
     const client = document.getElementById("f_client").value.trim();
     if (!client) { alert("Le nom du client est obligatoire."); return; }
 
