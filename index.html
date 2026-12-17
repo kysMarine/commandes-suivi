@@ -225,6 +225,11 @@
   .prod-wrap:hover { background: var(--surface); }
   tr.ligne-validee { background: rgba(90,157,107,0.10); }
   tr.ligne-validee td.client { color: var(--ok); }
+  /* Onglet Commandes : commande validée → texte des produits barré (pas le client ni le camion) */
+  tr.rayer-commande td { text-decoration: line-through; }
+  tr.rayer-commande td.client,
+  tr.rayer-commande td.camion,
+  tr.rayer-commande td.actions { text-decoration: none; }
   .chk-coche-texte { text-decoration: line-through; opacity: 0.55; }
   .palette-legende {
     padding: 2px 20px 10px; font-size: 13px; color: var(--text-dim);
@@ -372,6 +377,16 @@
     margin: 0; border: none; border-radius: 0;
     max-height: 100vh; overflow: auto;
   }
+  /* Petit bouton discret pour quitter le plein écran (indispensable sur mobile) */
+  .btn-sortie-pe {
+    position: fixed; top: 10px; right: 10px; z-index: 10000;
+    width: 38px; height: 38px; border-radius: 50%;
+    background: rgba(30,36,45,0.72); color: var(--text); border: 1px solid var(--border);
+    font-size: 18px; line-height: 1; cursor: pointer;
+    align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .btn-sortie-pe:hover { background: rgba(50,58,70,0.9); }
   .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text-dim); }
   .btn.ghost:hover { background: var(--surface-2); color: var(--text); }
 
@@ -661,9 +676,11 @@
   .config-warning code { background: rgba(0,0,0,0.3); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
 
   /* Mobile & tablette : le tableau déborde sur la page (plus de défilement interne figé),
-     ce qui permet de pincer à 2 doigts pour dézoomer et voir tout le tableau d'un coup. */
+     ce qui permet de pincer à 2 doigts pour dézoomer et voir tout le tableau d'un coup.
+     Vaut AUSSI en plein écran (sinon le défilement interne rebloque le zoom). */
   @media (max-width: 1024px) {
-    .table-wrap {
+    .table-wrap,
+    body.plein-ecran .table-wrap {
       overflow: visible;
       max-height: none;
       border-radius: 0;
@@ -754,6 +771,7 @@
 
 <!-- ================= PAGE COMMANDES ================= -->
 <div class="page active" id="pageCommandes">
+  <button class="btn-sortie-pe" id="btnSortiePleinEcran" onclick="sortirPleinEcran()" style="display:none;" title="Quitter le plein écran" aria-label="Quitter le plein écran">✕</button>
   <div class="journee-bar">
     <button class="nav-jour" onclick="journeePrecedente()" title="Journée précédente">‹</button>
     <button class="journee-actuelle" id="journeeActuelle" onclick="ouvrirCalendrier()">
@@ -2139,13 +2157,21 @@
   // --- Plein écran : n'affiche que le sous-onglet actif (quel qu'il soit), cache tout le reste ---
   function entrerPleinEcran() {
     document.body.classList.add("plein-ecran"); // garde la vue en cours
-    const el = document.documentElement;
-    const demande = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-    if (demande) { try { const p = demande.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+    const btn = document.getElementById("btnSortiePleinEcran");
+    if (btn) btn.style.display = "flex";
+    // Plein écran NATIF seulement sur grand écran (ordinateur). Sur mobile/tablette il
+    // désactive le zoom à 2 doigts, donc on garde un plein écran « CSS » (zoom conservé).
+    if (window.innerWidth > 1024) {
+      const el = document.documentElement;
+      const demande = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (demande) { try { const p = demande.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+    }
   }
 
   function sortirPleinEcran() {
     document.body.classList.remove("plein-ecran");
+    const btn = document.getElementById("btnSortiePleinEcran");
+    if (btn) btn.style.display = "none";
     const sortie = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     const actif = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
     if (actif && sortie) { try { const p = sortie.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
@@ -2239,6 +2265,8 @@
       const prodsRemplis = CATEGORIES.filter(cat => c[cat] && String(c[cat]).trim().length > 0);
       const tousCoches = prodsRemplis.length > 0 && prodsRemplis.every(cat => checks[cat]);
       if (tousCoches) tr.classList.add("ligne-validee"); // ligne verte dans toutes les vues
+      // Dans l'onglet Commandes : barrer le texte des produits (pas le client ni le camion)
+      if (tousCoches && vueCommandes === "toutes") tr.classList.add("rayer-commande");
 
       // Validation « propre à la vue » pour le clignotement du rajout :
       //  - vues produit (Étoiles/Baby/Kys/Fines) : validé quand toutes les colonnes remplies
@@ -2590,6 +2618,12 @@
     if (!peutModifierCommandes) { alert("Votre rôle ne permet pas de créer ou modifier une commande."); return; }
     const client = document.getElementById("f_client").value.trim();
     if (!client) { alert("Le nom du client est obligatoire."); return; }
+
+    // Ajout automatique du client à la liste s'il n'y figure pas encore
+    const slugCli = slugClient(client);
+    if (db && slugCli && !clientsListe[slugCli]) {
+      db.ref("clients/" + slugCli).set({ nom: client });
+    }
 
     const estRajout = document.getElementById("opt_rajout").checked;
     const bellesMaj = collecterBelles();
