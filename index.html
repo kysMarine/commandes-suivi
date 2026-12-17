@@ -26,6 +26,7 @@
     --c-kys: #4a8fd4;
     --c-fines: #6fae6f;
     --c-easy: #9a9a9a;
+    --c-plate: #5cb8b0;
     --c-coffrets: #d4a574;
     --c-cadeaux: #b08fd4;
   }
@@ -421,6 +422,7 @@
   th[data-cat="kys"]::after { background: var(--c-kys); }
   th[data-cat="fines"]::after { background: var(--c-fines); }
   th[data-cat="easy"]::after { background: var(--c-easy); }
+  th[data-cat="plate"]::after { background: var(--c-plate); }
   th[data-cat="coffrets"]::after { background: var(--c-coffrets); }
   th[data-cat="cadeaux"]::after { background: var(--c-cadeaux); }
 
@@ -645,6 +647,7 @@
   .lot-b.c-kys     { color: var(--c-kys); }      /* Kys : bleu */
   .lot-b.c-fines   { color: var(--c-fines); }    /* Fines : vert */
   .lot-b.c-easy    { color: var(--c-easy); }     /* Easy : gris */
+  .lot-b.c-plate   { color: var(--c-plate); }    /* Plate : turquoise */
   /* Menu déroulant Camion dans le tableau Commandes */
   .select-camion-cell {
     background: var(--bg); border: 1px solid var(--border); color: var(--text);
@@ -792,7 +795,7 @@
     <button class="sous-onglet" data-vue="etoiles" onclick="changerVue('etoiles')">Étoiles</button>
     <button class="sous-onglet" data-vue="baby" onclick="changerVue('baby')">Baby</button>
     <button class="sous-onglet" data-vue="kys" onclick="changerVue('kys')">Kys</button>
-    <button class="sous-onglet" data-vue="fec" onclick="changerVue('fec')">Fines / Easy / Coffrets</button>
+    <button class="sous-onglet" data-vue="fec" onclick="changerVue('fec')">Fines / Easy / Plate / Coffrets</button>
     <button class="sous-onglet" data-vue="palettes" onclick="changerVue('palettes')">Palettes</button>
     <button class="sous-onglet" data-vue="tracabilite" onclick="changerVue('tracabilite')">Traçabilité</button>
   </div>
@@ -961,6 +964,11 @@
       <div class="lignes" id="lignes_easy"></div>
       <button type="button" class="btn-add" onclick="ajouterLigne('easy')">+ Ajouter une ligne</button>
     </div>
+    <div class="field">
+      <label class="cat-label"><span class="cat-chip" style="background:var(--c-plate)"></span> Plate</label>
+      <div class="lignes" id="lignes_plate"></div>
+      <button type="button" class="btn-add" onclick="ajouterLigne('plate')">+ Ajouter une ligne</button>
+    </div>
     <div class="grid2">
       <div class="field"><label class="cat-label"><span class="cat-chip" style="background:var(--c-coffrets)"></span> Coffrets</label><input id="f_coffrets"></div>
       <div class="field"><label class="cat-label"><span class="cat-chip" style="background:var(--c-cadeaux)"></span> Cadeaux</label><input id="f_cadeaux"></div>
@@ -1043,7 +1051,7 @@
     appId: "1:285971266415:web:03681c9e4e30464520069a"
   };
 
-  const CATEGORIES = ["etoiles","baby","kys","fines","easy","coffrets","cadeaux"];
+  const CATEGORIES = ["etoiles","baby","kys","fines","easy","plate","coffrets","cadeaux"];
   const JOURS_SEMAINE = ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
   let db = null;
   let auth = null;
@@ -1606,11 +1614,11 @@
   // ======================================================
   const NOMS_CATEGORIES = {
     etoiles: "Étoiles", baby: "Baby", kys: "Kys", fines: "Fines",
-    easy: "Easy", coffrets: "Coffrets", cadeaux: "Cadeaux"
+    easy: "Easy", plate: "Plate", coffrets: "Coffrets", cadeaux: "Cadeaux"
   };
   const COULEURS_CAT = {
     etoiles: "var(--c-etoiles)", baby: "var(--c-baby)", kys: "var(--c-kys)",
-    fines: "var(--c-fines)", easy: "var(--c-easy)", coffrets: "var(--c-coffrets)", cadeaux: "var(--c-cadeaux)"
+    fines: "var(--c-fines)", easy: "var(--c-easy)", plate: "var(--c-plate)", coffrets: "var(--c-coffrets)", cadeaux: "var(--c-cadeaux)"
   };
 
   function rendreTotaux() {
@@ -1936,10 +1944,10 @@
     etoiles:  { cols: ["etoiles"], filtreCats: ["etoiles"] },
     baby:     { cols: ["baby"], filtreCats: ["baby"] },
     kys:      { cols: ["kys"], filtreCats: ["kys"] },
-    fec:      { cols: ["fines","easy","coffrets"], filtreCats: ["fines","easy","coffrets"] },
+    fec:      { cols: ["fines","easy","plate","coffrets"], filtreCats: ["fines","easy","plate","coffrets"] },
     palettes: { cols: CATEGORIES, filtreCats: null }
   };
-  const LIBELLES_CAT = { etoiles:"Étoiles", baby:"Baby", kys:"Kys", fines:"Fines", easy:"Easy", coffrets:"Coffrets", cadeaux:"Cadeaux" };
+  const LIBELLES_CAT = { etoiles:"Étoiles", baby:"Baby", kys:"Kys", fines:"Fines", easy:"Easy", plate:"Plate", coffrets:"Coffrets", cadeaux:"Cadeaux" };
 
   // Liste des camions (identique à la fenêtre Nouvelle commande)
   const CAMIONS = ["1-LA STEF 8h","2-DELANCHY 10H","3-DELANCHY 11h30","4-LA STEF 13h","LIVRAISON","ENLEVEMENT"];
@@ -2058,6 +2066,7 @@
     fec: [
       { code: "F1", source: "fines" }, { code: "F2", source: "fines" }, { code: "F3", source: "fines" },
       { code: "Easy2", source: "easy" }, { code: "Easy3", source: "easy" },
+      { code: "Plate", source: "plate", libelle: "Plate" },
       { code: "Coffrets", source: "coffrets", libelle: "Coffrets" }
     ]
   };
@@ -2448,7 +2457,8 @@
     baby:    { codes: null, codeAuto: "bbk" },   // pas de code à choisir : toujours bbk
     kys:     { codes: ["K1","K2","K3","K4"], codeAuto: null },
     fines:   { codes: ["F1","F2","F3","F4"], codeAuto: null },
-    easy:    { codes: ["Easy2","Easy3"], codeAuto: null }
+    easy:    { codes: ["Easy2","Easy3"], codeAuto: null },
+    plate:   { codes: null, codeAuto: "Plate" }  // une seule référence : toujours Plate
   };
 
   // Crée une ligne de saisie (nombre + calibre + code) pour une catégorie
@@ -2524,7 +2534,7 @@
   // Construit l'objet des commentaires de toutes les lignes { "cat|code": "texte" }
   function collecterNotes() {
     const notes = {};
-    ["etoiles","baby","kys","fines","easy"].forEach(cat => {
+    ["etoiles","baby","kys","fines","easy","plate"].forEach(cat => {
       const conf = CONFIG_PRODUITS[cat];
       document.querySelectorAll("#lignes_" + cat + " .ligne-produit").forEach(l => {
         const chk = l.querySelector(".note-toggle");
@@ -2596,7 +2606,7 @@
     document.getElementById("opt_rajout").checked = c ? !!c.rajout : false;
 
     // Zones structurées : pré-remplies en modification, une ligne vierge sinon
-    ["etoiles","baby","kys","fines","easy"].forEach(cat => {
+    ["etoiles","baby","kys","fines","easy","plate"].forEach(cat => {
       const cont = document.getElementById("lignes_" + cat);
       cont.innerHTML = "";
       const items = c ? parseCategorie(c[cat]) : [];
@@ -2636,7 +2646,7 @@
         belle: aBelle ? true : null,          // indicateur global (tag onglet Commandes)
         belles: aBelle ? bellesMaj : null     // détail par ligne (vues produit)
       };
-      ["etoiles","baby","kys","fines","easy"].forEach(cat => maj[cat] = lireLignes(cat));
+      ["etoiles","baby","kys","fines","easy","plate"].forEach(cat => maj[cat] = lireLignes(cat));
       ["coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
       const notesMaj = collecterNotes();
       maj.notes = Object.keys(notesMaj).length ? notesMaj : null;
@@ -2680,7 +2690,7 @@
     if (estRajout) cmd.rajout = true;
     if (aBelle) { cmd.belle = true; cmd.belles = bellesMaj; }
 
-    ["etoiles","baby","kys","fines","easy"].forEach(cat => cmd[cat] = lireLignes(cat));
+    ["etoiles","baby","kys","fines","easy","plate"].forEach(cat => cmd[cat] = lireLignes(cat));
     ["coffrets","cadeaux"].forEach(cat => cmd[cat] = document.getElementById("f_"+cat).value.trim());
     const notesNouv = collecterNotes();
     if (Object.keys(notesNouv).length) cmd.notes = notesNouv;
