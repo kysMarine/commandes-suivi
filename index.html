@@ -225,10 +225,8 @@
   .prod-wrap:hover { background: var(--surface); }
   tr.ligne-validee { background: rgba(90,157,107,0.10); }
   tr.ligne-validee td.client { color: var(--ok); }
-  /* Onglet Commandes : commande validée → texte des produits barré (pas le client ni le camion) */
+  /* Onglet Commandes : commande validée → toute la ligne barrée (sauf les boutons d'action) */
   tr.rayer-commande td { text-decoration: line-through; }
-  tr.rayer-commande td.client,
-  tr.rayer-commande td.camion,
   tr.rayer-commande td.actions { text-decoration: none; }
   .chk-coche-texte { text-decoration: line-through; opacity: 0.55; }
   .palette-legende {
