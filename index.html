@@ -612,6 +612,8 @@
     margin-left: 6px; vertical-align: middle; background: #3a1a26; color: #f18ba0;
     letter-spacing: 0.3px; font-weight: 700;
   }
+  /* « … » des commentaires masqués (au-delà de 2) — détail au survol */
+  .comm-plus { cursor: help; background: #2c2630; color: #c9a7d6; }
 
   /* Panneau Traçabilité */
   #panneauTracabilite { padding: 12px 16px 30px; }
@@ -2677,8 +2679,14 @@
 
       if (editable) {
         // Nom éditable ; Belle sélection (teal) et commentaires (rose) affichés en badges à côté du client
-        const tagsComm = (c.notes ? Object.values(c.notes) : [])
-          .map(t => `<span class="comm-tag">${esc(t)}</span>`).join("");
+        // Au-delà de 2 commentaires, on masque les suivants derrière « … » pour ne pas
+        // décaler toutes les colonnes vers la droite (le détail reste visible au survol).
+        const notesArr = c.notes ? Object.values(c.notes) : [];
+        let tagsComm = notesArr.slice(0, 2).map(t => `<span class="comm-tag">${esc(t)}</span>`).join("");
+        if (notesArr.length > 2) {
+          const reste = notesArr.slice(2);
+          tagsComm += `<span class="comm-tag comm-plus" title="${esc(reste.join(" · "))}">+${reste.length}…</span>`;
+        }
         cells += `<td class="client">
             <span class="client-edit" contenteditable data-id="${c.id}" data-champ="client">${esc(c.client)}</span>
             <span class="client-meta">${tagSource(c.source)}${tagRajout}${tagBelle}${tagsComm}</span>
