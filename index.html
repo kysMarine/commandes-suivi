@@ -802,7 +802,7 @@
     <button class="sous-onglet" data-vue="kys" onclick="changerVue('kys')">Kys</button>
     <button class="sous-onglet" data-vue="fec" onclick="changerVue('fec')">Fines / Easy / Plate / Coffrets</button>
     <button class="sous-onglet" data-vue="palettes" onclick="changerVue('palettes')">Palettes</button>
-    <button class="sous-onglet" data-vue="tracabilite" onclick="changerVue('tracabilite')">Traçabilité</button>
+    <button class="sous-onglet" id="sousOngletTraca" data-vue="tracabilite" onclick="changerVue('tracabilite')">Traçabilité</button>
   </div>
 
   <!-- Popover calendrier -->
@@ -1214,6 +1214,9 @@
       document.getElementById("tabBtnUsers").style.display = estAdmin ? "inline-block" : "none";
       document.getElementById("tabBtnClients").style.display = peutGererClients ? "inline-block" : "none";
       document.getElementById("btnNouvelleCommande").style.display = peutModifierCommandes ? "inline-block" : "none";
+      // Traçabilité réservée (pas les employés)
+      document.getElementById("sousOngletTraca").style.display = peutModifierCommandes ? "inline-block" : "none";
+      if (!peutModifierCommandes && vueCommandes === "tracabilite") changerVue("toutes");
       if (ecouteActive) rendreCommandes(); // réapplique les droits si le rôle a changé
       if (!ecouteActive) { ecouter(); ecouteActive = true; }
       if (u.role === "admin" && !ecouteUtilisateurs) { ecouterUtilisateurs(); ecouteUtilisateurs = true; }
@@ -2100,6 +2103,8 @@
   let vueCommandes = "toutes";
 
   function changerVue(vue) {
+    // Traçabilité réservée : un employé est renvoyé sur Commandes
+    if (vue === "tracabilite" && !peutModifierCommandes) vue = "toutes";
     vueCommandes = vue;
     document.querySelectorAll("#sousOnglets .sous-onglet").forEach(b => {
       b.classList.toggle("active", b.dataset.vue === vue);
@@ -2299,18 +2304,28 @@
       let cells = "";
       // Seul l'onglet Commandes est éditable ; toutes les autres vues sont en lecture seule (cases uniquement)
       const editable = (vueCommandes === "toutes") && peutModifierCommandes;
+      // Les employés ne peuvent pas valider en Palettes (cases désactivées)
+      const bloquePalettes = estPalettes && !peutModifierCommandes;
 
       if (avecCaseClient) {
         // Pastille : toute la cellule est cliquable (grande cible tactile) pour valider la ligne entière
-        cells += `<td class="cell-check cell-check-clic" onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">
-                    <input type="checkbox" class="chk" ${tousCoches ? "checked" : ""} tabindex="-1"></td>`;
+        if (bloquePalettes) {
+          cells += `<td class="cell-check"><input type="checkbox" class="chk" ${tousCoches ? "checked" : ""} tabindex="-1" disabled></td>`;
+        } else {
+          cells += `<td class="cell-check cell-check-clic" onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">
+                      <input type="checkbox" class="chk" ${tousCoches ? "checked" : ""} tabindex="-1"></td>`;
+        }
       }
 
       const coulCam = couleurCamion(c.camion);
       const styleCam = coulCam ? ` style="background:${coulCam};color:#1b1b1b;font-weight:700"` : "";
       if (estPalettes) {
-        // En Palettes, cliquer la zone Camion valide / dévalide toute la ligne (comme la pastille)
-        cells += `<td class="camion camion-valider"${styleCam} onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">${esc(c.camion)}</td>`;
+        // En Palettes, cliquer la zone Camion valide / dévalide toute la ligne (sauf employés)
+        if (bloquePalettes) {
+          cells += `<td class="camion"${styleCam}>${esc(c.camion)}</td>`;
+        } else {
+          cells += `<td class="camion camion-valider"${styleCam} onclick="cocherClient('${c.id}', ${!tousCoches})" title="Valider / dévalider ce client">${esc(c.camion)}</td>`;
+        }
       } else if (editable) {
         // En Commandes, le camion se choisit dans une liste déroulante (colorée selon la grille)
         cells += `<td class="camion">${selectCamionHTML(c.id, c.camion)}</td>`;
@@ -2358,9 +2373,10 @@
           if (estPalettes && aValeur) {
             // Palettes : case de contrôle final (checks) — sans commentaire
             const coche = !!checks[cat];
+            const onclickProd = bloquePalettes ? "" : ` onclick="cocherProduit('${c.id}', '${cat}', this.checked)"`;
             cells += `<td class="cell-prod-check" data-id="${c.id}" data-champ="${cat}">
                 <label class="prod-wrap">
-                  <input type="checkbox" class="chk-prod" ${coche ? "checked" : ""} onclick="cocherProduit('${c.id}', '${cat}', this.checked)">
+                  <input type="checkbox" class="chk-prod" ${coche ? "checked" : ""}${bloquePalettes ? " disabled" : ""}${onclickProd}>
                   <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(valeur, cat)}</span>
                 </label></td>`;
           } else if (estPalettes) {
@@ -2392,13 +2408,13 @@
 
   // --- Cases à cocher (Palettes), stockées dans Firebase, partagées en temps réel ---
   function cocherProduit(id, cat, etat) {
-    if (!db) return;
+    if (!db || !peutModifierCommandes) return; // employés : pas de validation Palettes
     const avant = (commandes[id] && commandes[id].checks && commandes[id].checks[cat]) ? true : null;
     pousserUndo(() => db.ref(`commandes/${id}/checks/${cat}`).set(avant), "case Palettes");
     db.ref(`commandes/${id}/checks/${cat}`).set(etat ? true : null);
   }
   function cocherClient(id, etat) {
-    if (!db) return;
+    if (!db || !peutModifierCommandes) return; // employés : pas de validation Palettes
     const c = commandes[id];
     if (!c) return;
     const avantChecks = c.checks ? JSON.parse(JSON.stringify(c.checks)) : null;
