@@ -240,9 +240,35 @@
   }
 
   /* ---- Page Totaux ventes ---- */
+  .totaux-layout { display: flex; gap: 14px; align-items: flex-start; padding: 14px 20px 40px; }
   .totaux-wrap {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 14px; padding: 14px 20px 40px;
+    flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+  }
+  .totaux-poids {
+    width: 230px; flex-shrink: 0; align-self: stretch;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; position: sticky; top: 10px;
+  }
+  .poids-titre { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+  .poids-ligne { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .poids-code { flex: 1; font-size: 13px; color: var(--text-dim); font-weight: 600; }
+  .poids-input { width: 58px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 5px 6px; font-size: 13px; text-align: right; }
+  .poids-input:focus { outline: none; border-color: var(--accent); }
+  .poids-u { font-size: 12px; color: var(--text-dim); width: 10px; }
+  .rythme-bloc { border-top: 1px dashed var(--border); padding: 12px 16px; background: rgba(0,0,0,0.12); }
+  .rythme-titre { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px; }
+  .rythme-chiffres { display: flex; gap: 20px; margin-bottom: 8px; }
+  .rythme-kpi { display: flex; flex-direction: column; }
+  .rythme-val { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.1; }
+  .rythme-u { font-size: 12px; color: var(--text-dim); font-weight: 500; margin-left: 2px; }
+  .rythme-lab { font-size: 11px; color: var(--text-dim); }
+  .rythme-courbe { width: 100%; height: 68px; display: block; }
+  .rythme-axe { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+  .rythme-note { font-size: 11px; color: var(--text-dim); font-style: italic; }
+  @media (max-width: 760px) {
+    .totaux-layout { flex-direction: column; }
+    .totaux-poids { width: 100%; position: static; }
   }
   .totaux-cat {
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
@@ -859,7 +885,10 @@
     <button class="btn-aujourdhui" onclick="allerAujourdhui()">Aujourd'hui</button>
   </div>
   <div class="totaux-resume" id="totauxResume"></div>
-  <div class="totaux-wrap" id="totauxWrap"></div>
+  <div class="totaux-layout">
+    <div class="totaux-wrap" id="totauxWrap"></div>
+    <div class="totaux-poids" id="totauxPoids"></div>
+  </div>
   <div class="empty" id="emptyTotaux" style="display:none;">
     <h3>Aucune vente</h3>
     <p>Cette journée ne contient aucune commande à totaliser.</p>
@@ -1364,6 +1393,12 @@
       }
     });
 
+    // --- Poids moyens (table partagée, éditable depuis Totaux ventes) ---
+    db.ref("poids").on("value", (snap) => {
+      poidsFirebase = snap.val() || {};
+      if (document.getElementById("pageTotaux").classList.contains("active")) rendreTotaux();
+    });
+
     // --- Statut de connexion réel (fiable avec le wifi des tablettes) ---
     db.ref(".info/connected").on("value", (snap) => {
       if (snap.val() === true) setStatus(true, "En direct");
@@ -1629,6 +1664,93 @@
     fines: "var(--c-fines)", easy: "var(--c-easy)", plate: "var(--c-plate)", coffrets: "var(--c-coffrets)", cadeaux: "var(--c-cadeaux)"
   };
 
+  // --- Poids moyen par pièce (g) pour convertir les pièces emballées en kg ---
+  const POIDS_DEFAUT = {
+    K1: 140, K2: 100, K3: 75, F1: 140, F2: 100, F3: 75, bbk: 55,
+    En2: 120, En3: 100, En4: 75, Easy2: 100, Easy3: 75
+  };
+  // Codes affichés dans le tableau éditable (ceux sans défaut sont à remplir si besoin)
+  const CODES_POIDS = ["En0","En1","En2","En3","En4","bbk","K1","K2","K3","K4","F1","F2","F3","F4","Easy2","Easy3"];
+  // Modules concernés par le rythme d'emballage
+  const MODULES_RYTHME = ["etoiles","baby","kys","fines","easy"];
+  let poidsFirebase = {};
+  function poidsActuels() { return Object.assign({}, POIDS_DEFAUT, poidsFirebase); }
+
+  // Rythme d'emballage d'un module (journée affichée) : pièces cochées en atelier → kg, par horodatage
+  function calculerRythme(cat) {
+    const poids = poidsActuels();
+    const events = [];
+    for (const id in commandes) {
+      const c = commandes[id];
+      if ((c.journee || null) !== journeeAffichee) continue;
+      const cellule = c[cat];
+      if (!cellule) continue;
+      const checks = c.checksAtelier || {};
+      const parCode = {}; // code -> kg
+      const motifs = String(cellule).matchAll(/(\d+)\s*x\s*(\d+)\s*(kg)?\s*([A-Za-zÉé]+\d*)?/g);
+      for (const m of motifs) {
+        const qte = parseInt(m[1], 10), calibre = parseInt(m[2], 10);
+        if (isNaN(qte) || isNaN(calibre)) continue;
+        const code = (m[4] || "").trim();
+        if (!code) continue;
+        let kg;
+        if (m[3]) kg = qte * calibre;              // lot déjà en kg
+        else { const p = poids[code]; if (!p) continue; kg = qte * calibre * p / 1000; }
+        parCode[code] = (parCode[code] || 0) + kg;
+      }
+      for (const code in parCode) {
+        const t = checks[code];
+        if (typeof t === "number" && t > 1e12) events.push({ t, kg: parCode[code] });
+      }
+    }
+    events.sort((a, b) => a.t - b.t);
+    const total = events.reduce((s, e) => s + e.kg, 0);
+    let rate = null;
+    if (events.length >= 2) {
+      const h = (events[events.length - 1].t - events[0].t) / 3600000;
+      if (h > 0) rate = total / h;
+    }
+    return { total, events, rate };
+  }
+
+  // Petite courbe SVG : kg cumulés dans le temps
+  function svgCourbeRythme(events, couleur) {
+    if (events.length < 2) return '<div class="rythme-note">Courbe disponible dès 2 lots cochés</div>';
+    const W = 240, H = 68, pad = 5;
+    const t0 = events[0].t, t1 = events[events.length - 1].t, span = (t1 - t0) || 1;
+    const maxCum = events.reduce((s, e) => s + e.kg, 0) || 1;
+    let cum = 0, d = `M ${pad} ${H - pad}`;
+    events.forEach(e => {
+      cum += e.kg;
+      const x = pad + (e.t - t0) / span * (W - 2 * pad);
+      const y = H - pad - (cum / maxCum) * (H - 2 * pad);
+      d += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+    const hhmm = (t) => { const d = new Date(t); return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); };
+    return `<svg viewBox="0 0 ${W} ${H}" class="rythme-courbe" preserveAspectRatio="none">
+        <path d="${d}" style="stroke:${couleur};fill:none;stroke-width:2;stroke-linejoin:round"/>
+      </svg>
+      <div class="rythme-axe"><span>${hhmm(t0)}</span><span>${hhmm(t1)}</span></div>`;
+  }
+
+  function rendreTableauPoids() {
+    const panel = document.getElementById("totauxPoids");
+    if (!panel) return;
+    const poids = poidsActuels();
+    let html = `<div class="poids-titre">Poids moyen (g/pièce)</div>`;
+    CODES_POIDS.forEach(code => {
+      const label = code === "bbk" ? "Baby" : code;
+      html += `<div class="poids-ligne"><span class="poids-code">${label}</span>` +
+        `<input type="number" class="poids-input" value="${poids[code] != null ? poids[code] : ""}" placeholder="—" onchange="majPoids('${code}', this.value)"> <span class="poids-u">g</span></div>`;
+    });
+    panel.innerHTML = html;
+  }
+  function majPoids(code, val) {
+    if (!db) return;
+    const n = parseFloat(val);
+    db.ref("poids/" + code).set(isNaN(n) ? null : n);
+  }
+
   function rendreTotaux() {
     document.getElementById("journeeLabelTotaux").textContent = journeeAffichee || "Aucune journée";
     const wrap = document.getElementById("totauxWrap");
@@ -1702,9 +1824,29 @@
           : `${r.total}<span class="unite">pc</span>`;
         html += `<div class="totaux-ligne"><span class="totaux-ref">${esc(r.ref)}</span><span class="totaux-valeur">${valeur}</span></div>`;
       }
+
+      // --- Rythme d'emballage (modules concernés) ---
+      if (MODULES_RYTHME.indexOf(cat) !== -1) {
+        const r = calculerRythme(cat);
+        if (r.events.length > 0) {
+          const kgTxt = r.total.toFixed(1).replace(/\.0$/, "");
+          const rateTxt = r.rate != null ? r.rate.toFixed(1).replace(/\.0$/, "") : "—";
+          html += `<div class="rythme-bloc">
+              <div class="rythme-titre">Rythme d'emballage</div>
+              <div class="rythme-chiffres">
+                <div class="rythme-kpi"><span class="rythme-val">${kgTxt}<span class="rythme-u">kg</span></span><span class="rythme-lab">emballés</span></div>
+                <div class="rythme-kpi"><span class="rythme-val">${rateTxt}<span class="rythme-u">kg/h</span></span><span class="rythme-lab">rythme</span></div>
+              </div>
+              ${svgCourbeRythme(r.events, COULEURS_CAT[cat])}
+            </div>`;
+        }
+      }
+
       carte.innerHTML = html;
       wrap.appendChild(carte);
     }
+
+    rendreTableauPoids();
   }
 
   // ======================================================
@@ -2428,9 +2570,10 @@
   // Case d'atelier (sous-onglets produit) : indépendante de Palettes, mais partagée en temps réel
   function cocherAtelier(id, cat, etat) {
     if (!db) return;
-    const avant = (commandes[id] && commandes[id].checksAtelier && commandes[id].checksAtelier[cat]) ? true : null;
+    // On mémorise l'HORODATAGE du cochage (pour le rythme d'emballage). true/timestamp = coché.
+    const avant = (commandes[id] && commandes[id].checksAtelier) ? (commandes[id].checksAtelier[cat] || null) : null;
     pousserUndo(() => db.ref(`commandes/${id}/checksAtelier/${cat}`).set(avant), "case atelier");
-    db.ref(`commandes/${id}/checksAtelier/${cat}`).set(etat ? true : null);
+    db.ref(`commandes/${id}/checksAtelier/${cat}`).set(etat ? Date.now() : null);
   }
 
   function tagSource(src) {
