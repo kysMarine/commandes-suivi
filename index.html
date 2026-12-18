@@ -235,6 +235,25 @@
   /* Colonnes peu utilisées (En0, En1, K4, F4) : largeur réduite au contenu */
   th.col-etroit, td.col-etroit { min-width: 0; width: 1%; }
   .chk-coche-texte { text-decoration: line-through; opacity: 0.55; }
+  /* Lot validé individuellement (Palettes, cellule à plusieurs références) */
+  .lot.lot-fait { text-decoration: line-through; opacity: 0.5; }
+  /* Cellule Palettes à plusieurs références, repliée : cliquer déplie pour choisir */
+  td.cell-multi { cursor: pointer; }
+  td.cell-multi .multi-hint { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--text-dim); font-size: 12px; pointer-events: none; }
+  td.cell-multi:hover { background: var(--surface); }
+  /* Cellule Palettes dépliée : une ligne cliquable par référence */
+  td.cell-multi-ouvert { padding: 8px; background: var(--surface); }
+  .multi-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  .multi-fermer { cursor: pointer; color: var(--text-dim); padding: 2px 6px; border-radius: 6px; }
+  .multi-fermer:hover { background: var(--surface-2); color: var(--text); }
+  .lot-choix {
+    display: flex; align-items: center; gap: 9px; cursor: pointer;
+    padding: 9px 8px; border-radius: 8px; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .lot-choix + .lot-choix { margin-top: 3px; }
+  .lot-choix:hover { background: var(--surface-2); }
+  .lot-choix .chk-prod { pointer-events: none; flex-shrink: 0; }
+  .lot-choix.lot-fait .lot { text-decoration: line-through; opacity: 0.5; }
   .palette-legende {
     padding: 2px 20px 10px; font-size: 13px; color: var(--text-dim);
   }
@@ -1829,7 +1848,13 @@
           catKg += parCode[code];
           if (checksAtelier[code]) totalValide += parCode[code];
         }
-        if (checks[cat]) totalPalettes += catKg; // catégorie validée en Palettes
+        // Poids validé en Palettes : true = toute la catégorie ; objet = seulement les réf. cochées
+        const vChk = checks[cat];
+        if (vChk === true) {
+          totalPalettes += catKg;
+        } else if (vChk && typeof vChk === "object") {
+          for (const lot of lotsDeCellule(cellule)) if (vChk[lot]) totalPalettes += kgDunLot(lot, poids);
+        }
       }
     }
     return { totalCmd, totalValide, totalPalettes };
@@ -2351,6 +2376,61 @@
     return out;
   }
 
+  // Découpe une cellule en lots individuels, normalisés (ex. "2x48 F2", "10x24 F3").
+  // La clé d'un lot (pour la validation par référence) = cette chaîne normalisée.
+  function lotsDeCellule(texte) {
+    if (!texte) return [];
+    const out = [];
+    for (const m of String(texte).matchAll(/(\d+\s*x\s*\d+\s*(?:kg)?)\s*([A-Za-zÉéÈèÀàÊêÎîÔôÛû]+\d*)?/g)) {
+      const q = m[1].replace(/\s+/g, "");
+      if (!q) continue;
+      const code = (m[2] || "").trim();
+      out.push(code ? q + " " + code : q);
+    }
+    return out;
+  }
+
+  // Poids (kg) d'un seul lot normalisé "2x48 F2"
+  function kgDunLot(lot, poids) {
+    const m = String(lot).match(/(\d+)\s*x\s*(\d+)\s*(kg)?\s*([A-Za-zÉé]+\d*)?/);
+    if (!m) return 0;
+    const qte = parseInt(m[1], 10), cal = parseInt(m[2], 10);
+    if (isNaN(qte) || isNaN(cal)) return 0;
+    if (m[3]) return qte * cal;
+    const code = (m[4] || "").trim();
+    const p = poidsCode(code, poids);
+    if (!p) return 0;
+    return qte * cal * p / 1000;
+  }
+
+  // Validation Palettes de la catégorie `cat` pour la commande `c`.
+  // checks[cat] peut valoir : true (toute la cellule validée, cas 1 seule réf / legacy),
+  // un objet { "2x48 F2": true, ... } (validation par référence), ou absent.
+  function lotValide(c, cat, lot) {
+    const v = c.checks ? c.checks[cat] : null;
+    if (v === true) return true;
+    if (v && typeof v === "object") return !!v[lot];
+    return false;
+  }
+  function catValidee(c, cat) {
+    const v = c.checks ? c.checks[cat] : null;
+    if (v === true) return true;
+    const lots = lotsDeCellule(c[cat]);
+    if (!lots.length) return false;
+    if (v && typeof v === "object") return lots.every(l => v[l]);
+    return false;
+  }
+  // Lots colorés (alternance) avec barré sur ceux déjà validés — vue repliée / 1 réf
+  function rendreLotsColores(c, cat, texte) {
+    const lots = lotsDeCellule(texte);
+    const cc = cat ? " c-" + cat : "";
+    return lots.map((lot, i) => {
+      const col = (i % 2 === 0) ? "lot-a" : "lot-b" + cc;
+      const fait = lotValide(c, cat, lot);
+      return `<span class="lot ${col}${fait ? " lot-fait" : ""}">${esc(lot)}</span>`;
+    }).join(" ");
+  }
+
   // Tous les commentaires d'une commande pour une catégorie donnée (toutes ses références)
   function notesCat(c, cat) {
     if (!c.notes) return [];
@@ -2360,6 +2440,9 @@
   }
 
   let vueCommandes = "toutes";
+  // Cellules Palettes (plusieurs références) actuellement dépliées pour choisir la réf à valider.
+  // Clés "id|cat" — état d'affichage uniquement, non persisté.
+  const cellulesDepliees = new Set();
 
   function changerVue(vue) {
     // Traçabilité réservée : un employé est renvoyé sur Commandes
@@ -2539,7 +2622,7 @@
 
       // Client complet = tous ses produits remplis sont cochés (validation finale Palettes)
       const prodsRemplis = CATEGORIES.filter(cat => c[cat] && String(c[cat]).trim().length > 0);
-      const tousCoches = prodsRemplis.length > 0 && prodsRemplis.every(cat => checks[cat]);
+      const tousCoches = prodsRemplis.length > 0 && prodsRemplis.every(cat => catValidee(c, cat));
       if (tousCoches) tr.classList.add("ligne-validee"); // ligne verte dans toutes les vues
       // Onglets Commandes et Palettes : barrer toute la ligne (camion, client, produits)
       if (tousCoches && (vueCommandes === "toutes" || vueCommandes === "palettes")) tr.classList.add("rayer-commande");
@@ -2630,14 +2713,47 @@
           const valeur = c[cat] || "";
           const aValeur = String(valeur).trim().length > 0;
           if (estPalettes && aValeur) {
-            // Palettes : case de contrôle final (checks) — sans commentaire
-            const coche = !!checks[cat];
-            const onclickProd = bloquePalettes ? "" : ` onclick="cocherProduit('${c.id}', '${cat}', this.checked)"`;
-            cells += `<td class="cell-prod-check" data-id="${c.id}" data-champ="${cat}">
-                <label class="prod-wrap">
-                  <input type="checkbox" class="chk-prod" ${coche ? "checked" : ""}${bloquePalettes ? " disabled" : ""}${onclickProd}>
-                  <span class="${coche ? "chk-coche-texte" : ""}">${colorerLots(valeur, cat)}</span>
-                </label></td>`;
+            // Palettes : validation finale (checks). Si la cellule contient PLUSIEURS références,
+            // un clic la déplie pour choisir quelle référence barrer ; une seule référence se barre
+            // immédiatement.
+            const lotsCell = lotsDeCellule(valeur);
+            const multi = lotsCell.length >= 2;
+            const toutValide = catValidee(c, cat);
+            const cleCell = c.id + "|" + cat;
+            const deplie = cellulesDepliees.has(cleCell);
+
+            if (bloquePalettes) {
+              // Employé : lecture seule
+              cells += `<td class="cell-prod-check">
+                  <span class="prod-wrap" style="cursor:default">${rendreLotsColores(c, cat, valeur)}</span></td>`;
+            } else if (multi && deplie) {
+              // Déplié : une ligne par référence, chacune cochable séparément
+              const rows = lotsCell.map(lot => {
+                const v = lotValide(c, cat, lot);
+                return `<div class="lot-choix${v ? " lot-fait" : ""}" onclick="cocherLot('${c.id}','${cat}','${lot}', ${!v})">
+                    <input type="checkbox" class="chk-prod" ${v ? "checked" : ""} tabindex="-1">
+                    <span class="lot">${esc(lot)}</span>
+                  </div>`;
+              }).join("");
+              cells += `<td class="cell-prod-check cell-multi-ouvert" data-id="${c.id}" data-champ="${cat}">
+                  <div class="multi-head"><span>Valider :</span><span class="multi-fermer" onclick="replierCellule('${c.id}','${cat}')">fermer ✕</span></div>
+                  ${rows}</td>`;
+            } else if (multi) {
+              // Replié : cliquer la cellule la déplie pour choisir
+              cells += `<td class="cell-prod-check cell-multi" data-id="${c.id}" data-champ="${cat}" onclick="deplierCellule('${c.id}','${cat}')" title="Choisir la référence à valider">
+                  <label class="prod-wrap" style="pointer-events:none">
+                    <input type="checkbox" class="chk-prod" ${toutValide ? "checked" : ""} tabindex="-1">
+                    <span>${rendreLotsColores(c, cat, valeur)}</span>
+                  </label>
+                  <span class="multi-hint">▾</span></td>`;
+            } else {
+              // Une seule référence : clic = valider / dévalider immédiatement
+              cells += `<td class="cell-prod-check" data-id="${c.id}" data-champ="${cat}">
+                  <label class="prod-wrap">
+                    <input type="checkbox" class="chk-prod" ${toutValide ? "checked" : ""} onclick="cocherProduit('${c.id}', '${cat}', this.checked)">
+                    <span class="${toutValide ? "chk-coche-texte" : ""}">${colorerLots(valeur, cat)}</span>
+                  </label></td>`;
+            }
           } else if (estPalettes) {
             cells += `<td></td>`;
           } else {
@@ -2671,6 +2787,35 @@
     const avant = (commandes[id] && commandes[id].checks && commandes[id].checks[cat]) ? true : null;
     pousserUndo(() => db.ref(`commandes/${id}/checks/${cat}`).set(avant), "case Palettes");
     db.ref(`commandes/${id}/checks/${cat}`).set(etat ? true : null);
+  }
+  // Déplier / replier une cellule à plusieurs références (choix de la réf à valider)
+  function deplierCellule(id, cat) {
+    if (!peutModifierCommandes) return;
+    cellulesDepliees.add(id + "|" + cat);
+    rendreCommandes();
+  }
+  function replierCellule(id, cat) {
+    cellulesDepliees.delete(id + "|" + cat);
+    rendreCommandes();
+  }
+  // Valider / dévalider UNE référence précise d'une cellule Palettes.
+  // checks[cat] devient un objet { "2x48 F2": true, ... } ; compacté en `true` si tout est validé.
+  function cocherLot(id, cat, lot, etat) {
+    if (!db || !peutModifierCommandes) return;
+    const c = commandes[id];
+    if (!c) return;
+    const lots = lotsDeCellule(c[cat]);
+    const vAvant = (c.checks && c.checks[cat] !== undefined) ? c.checks[cat] : null;
+    // Reconstruire la carte des lots validés à partir de l'état actuel
+    let map = {};
+    if (vAvant === true) lots.forEach(l => { map[l] = true; });
+    else if (vAvant && typeof vAvant === "object") map = Object.assign({}, vAvant);
+    if (etat) map[lot] = true; else delete map[lot];
+    const tous = lots.length > 0 && lots.every(l => map[l]);
+    const aucun = !lots.some(l => map[l]);
+    const nouveau = tous ? true : (aucun ? null : map);
+    pousserUndo(() => db.ref(`commandes/${id}/checks/${cat}`).set(vAvant), "validation référence");
+    db.ref(`commandes/${id}/checks/${cat}`).set(nouveau);
   }
   function cocherClient(id, etat) {
     if (!db || !peutModifierCommandes) return; // employés : pas de validation Palettes
