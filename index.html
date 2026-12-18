@@ -9,10 +9,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #0f1419;
-    --surface: #161d26;
-    --surface-2: #1d2630;
-    --border: #2a3540;
+    --bg: #171e26;
+    --surface: #212c39;
+    --surface-2: #2c3948;
+    --border: #3a4756;
     --text: #e8edf2;
     --text-dim: #8a98a8;
     --accent: #4a9d9c;
@@ -224,9 +224,10 @@
     padding: 12px; margin: -1px; user-select: none; -webkit-tap-highlight-color: transparent;
   }
   .prod-wrap:hover { background: var(--surface); }
-  tr.ligne-validee { background: rgba(90,157,107,0.10); }
+  /* Commande validée (via Palettes) : fond vert franc + liseré, bien visible sur le thème */
+  tr.ligne-validee { background: rgba(90,157,107,0.30); box-shadow: inset 4px 0 0 var(--ok); }
   tr.ligne-validee td.client { color: var(--ok); }
-  /* Onglet Commandes : commande validée → toute la ligne barrée (sauf les boutons d'action) */
+  /* Onglets Commandes et Palettes : commande validée → ligne barrée (sauf les boutons d'action) */
   tr.rayer-commande td { text-decoration: line-through; }
   tr.rayer-commande td.actions { text-decoration: none; }
   .chk-coche-texte { text-decoration: line-through; opacity: 0.55; }
@@ -2054,7 +2055,7 @@
   // Chaque entrée : { code, source } — source = la catégorie d'où vient la valeur, code = le code à chercher
   const COLONNES_REF = {
     etoiles: [
-      { code: "En1", source: "etoiles" }, { code: "En2", source: "etoiles" },
+      { code: "En0", source: "etoiles" }, { code: "En1", source: "etoiles" }, { code: "En2", source: "etoiles" },
       { code: "En3", source: "etoiles" }, { code: "En4", source: "etoiles" }
     ],
     baby: [
@@ -2264,7 +2265,7 @@
     for (const c of liste) {
       const tr = document.createElement("tr");
       const tagRajout = c.rajout ? '<span class="rajout-tag">rajout</span>' : '';
-      const tagBelle = c.belle ? '<span class="belle-tag">Belle sélection</span>' : '';
+      const tagBelle = (c.belle && vueCommandes !== "palettes") ? '<span class="belle-tag">Belle sélection</span>' : '';
       const checks = c.checks || {};
       const checksAtelier = c.checksAtelier || {};
 
@@ -2272,8 +2273,8 @@
       const prodsRemplis = CATEGORIES.filter(cat => c[cat] && String(c[cat]).trim().length > 0);
       const tousCoches = prodsRemplis.length > 0 && prodsRemplis.every(cat => checks[cat]);
       if (tousCoches) tr.classList.add("ligne-validee"); // ligne verte dans toutes les vues
-      // Dans l'onglet Commandes : barrer le texte des produits (pas le client ni le camion)
-      if (tousCoches && vueCommandes === "toutes") tr.classList.add("rayer-commande");
+      // Onglets Commandes et Palettes : barrer toute la ligne (camion, client, produits)
+      if (tousCoches && (vueCommandes === "toutes" || vueCommandes === "palettes")) tr.classList.add("rayer-commande");
 
       // Validation « propre à la vue » pour le clignotement du rajout :
       //  - vues produit (Étoiles/Baby/Kys/Fines) : validé quand toutes les colonnes remplies
@@ -2453,9 +2454,9 @@
   // ======================================================
   // Le format (calibre) est désormais un champ libre ; seul le code reste un choix (menu).
   const CONFIG_PRODUITS = {
-    etoiles: { codes: ["En1","En2","En3","En4"], codeAuto: null },
+    etoiles: { codes: ["En0","En1","En2","En3","En4"], codeAuto: null, codeDefaut: "En3" },
     baby:    { codes: null, codeAuto: "bbk" },   // pas de code à choisir : toujours bbk
-    kys:     { codes: ["K1","K2","K3","K4"], codeAuto: null },
+    kys:     { codes: ["K1","K2","K3","K4"], codeAuto: null, codeDefaut: "K2" },
     fines:   { codes: ["F1","F2","F3","F4"], codeAuto: null },
     easy:    { codes: ["Easy2","Easy3"], codeAuto: null },
     plate:   { codes: null, codeAuto: "Plate" }  // une seule référence : toujours Plate
@@ -2469,7 +2470,7 @@
     ligne.className = "ligne-produit";
 
     const selCode = conf.codes
-      ? `<select class="code">${conf.codes.map(c => `<option value="${c}">${c}</option>`).join("")}</select>`
+      ? `<select class="code">${conf.codes.map(c => `<option value="${c}"${c === conf.codeDefaut ? " selected" : ""}>${c}</option>`).join("")}</select>`
       : "";
 
     // « Bs » (belle sélection) seulement pour Étoiles et Baby ; « C » (commentaire) pour toutes
