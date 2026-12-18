@@ -2814,6 +2814,8 @@
     const tous = lots.length > 0 && lots.every(l => map[l]);
     const aucun = !lots.some(l => map[l]);
     const nouveau = tous ? true : (aucun ? null : map);
+    // Toutes les références validées → la case se replie automatiquement
+    if (tous) cellulesDepliees.delete(id + "|" + cat);
     pousserUndo(() => db.ref(`commandes/${id}/checks/${cat}`).set(vAvant), "validation référence");
     db.ref(`commandes/${id}/checks/${cat}`).set(nouveau);
   }
