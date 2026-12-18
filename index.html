@@ -254,6 +254,8 @@
   .totaux-recap { width: 200px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 10px; align-self: flex-start; }
   .recap-carte { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
   .recap-valide { border-color: var(--ok); background: rgba(90,157,107,0.12); }
+  .recap-palettes { border-color: var(--accent); background: rgba(74,180,180,0.10); }
+  .recap-palettes .recap-val { color: var(--accent); }
   .recap-lab { font-size: 12px; color: var(--text-dim); font-weight: 600; margin-bottom: 4px; }
   .recap-val { font-size: 28px; font-weight: 800; color: var(--text); line-height: 1; }
   .recap-valide .recap-val { color: var(--ok); }
@@ -1787,14 +1789,18 @@
     db.ref("poids/" + code).set(isNaN(n) ? null : n);
   }
 
-  // Totaux globaux (journée affichée) : poids de toutes les commandes et poids validé (coché atelier)
+  // Totaux globaux (journée affichée) :
+  //  - totalCmd : poids de toutes les commandes
+  //  - totalValide : poids validé en ATELIER (checksAtelier, par code)
+  //  - totalPalettes : poids validé en PALETTES (checks, par catégorie entière)
   function totauxGlobauxKg() {
     const poids = poidsActuels();
-    let totalCmd = 0, totalValide = 0;
+    let totalCmd = 0, totalValide = 0, totalPalettes = 0;
     for (const id in commandes) {
       const c = commandes[id];
       if ((c.journee || null) !== journeeAffichee) continue;
-      const checks = c.checksAtelier || {};
+      const checksAtelier = c.checksAtelier || {};
+      const checks = c.checks || {};
       for (const cat of CATEGORIES) {
         const cellule = c[cat];
         if (!cellule) continue;
@@ -1810,13 +1816,16 @@
           else { const p = poidsCode(code, poids); if (!p) continue; kg = qte * calibre * p / 1000; }
           parCode[code] = (parCode[code] || 0) + kg;
         }
+        let catKg = 0;
         for (const code in parCode) {
           totalCmd += parCode[code];
-          if (checks[code]) totalValide += parCode[code];
+          catKg += parCode[code];
+          if (checksAtelier[code]) totalValide += parCode[code];
         }
+        if (checks[cat]) totalPalettes += catKg; // catégorie validée en Palettes
       }
     }
-    return { totalCmd, totalValide };
+    return { totalCmd, totalValide, totalPalettes };
   }
 
   function rendreRecap() {
@@ -1830,9 +1839,14 @@
         <div class="recap-val">${fmt(g.totalCmd)}<span class="recap-u">kg</span></div>
       </div>
       <div class="recap-carte recap-valide">
-        <div class="recap-lab">Poids total validé</div>
+        <div class="recap-lab">Poids total validé (atelier)</div>
         <div class="recap-val">${fmt(g.totalValide)}<span class="recap-u">kg</span></div>
         <div class="recap-sous">Étoiles · Baby · Kys · Fines/Easy/Plate/Coffret</div>
+      </div>
+      <div class="recap-carte recap-palettes">
+        <div class="recap-lab">Poids total validé (Palettes)</div>
+        <div class="recap-val">${fmt(g.totalPalettes)}<span class="recap-u">kg</span></div>
+        <div class="recap-sous">Lignes validées en Palettes</div>
       </div>`;
   }
 
