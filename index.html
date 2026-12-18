@@ -242,8 +242,9 @@
   /* ---- Page Totaux ventes ---- */
   .totaux-layout { display: flex; gap: 14px; align-items: flex-start; padding: 14px 20px 40px; }
   .totaux-wrap {
-    flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 14px;
+    flex: 1; display: grid; grid-template-rows: auto auto auto;
+    gap: 12px; align-items: start; min-width: 0;
+    /* grid-template-columns est défini dynamiquement selon le nombre de modules */
   }
   .totaux-poids {
     width: 230px; flex-shrink: 0; align-self: stretch;
@@ -270,8 +271,11 @@
   .poids-input { width: 58px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 5px 6px; font-size: 13px; text-align: right; }
   .poids-input:focus { outline: none; border-color: var(--accent); }
   .poids-u { font-size: 12px; color: var(--text-dim); width: 10px; }
-  /* Colonne par module : détail + chiffres + graphique empilés */
-  .totaux-colonne { display: flex; flex-direction: column; gap: 10px; }
+  /* Colonne par module : 3 lignes alignées entre modules (détail / chiffres / graphique) grâce au subgrid */
+  .totaux-colonne {
+    display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: 12px; min-width: 0;
+  }
+  .totaux-colonne > * { min-width: 0; }
   .rythme-chiffres-box, .rythme-graph-box {
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
   }
@@ -288,6 +292,9 @@
     .totaux-poids, .totaux-recap { width: 100%; position: static; }
     .totaux-recap { flex-direction: row; flex-wrap: wrap; }
     .totaux-recap .recap-carte { flex: 1; min-width: 140px; }
+    /* Sur mobile, on revient à un empilement par module (pas de subgrid) */
+    .totaux-wrap { display: flex; flex-direction: column; grid-template-columns: none !important; }
+    .totaux-colonne { display: flex; flex-direction: column; }
   }
   .totaux-cat {
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
@@ -1950,6 +1957,10 @@
       colonne.innerHTML = html;
       wrap.appendChild(colonne);
     }
+
+    // Autant de colonnes que de modules affichés, pour aligner les 3 lignes (subgrid)
+    const nbModules = wrap.children.length;
+    wrap.style.gridTemplateColumns = nbModules ? `repeat(${nbModules}, minmax(0, 1fr))` : "";
 
     rendreRecap();
     rendreTableauPoids();
