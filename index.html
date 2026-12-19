@@ -1767,7 +1767,8 @@
       const cellule = c[cat];
       if (!cellule) continue;
       const checks = c.checksAtelier || {};
-      const parCode = {}; // code -> kg
+      // Comptage par LOT : une référence cochée seule (validation par référence) compte pour
+      // son propre poids et son propre horodatage.
       const motifs = String(cellule).matchAll(/(\d+)\s*x\s*(\d+)\s*(kg)?\s*([A-Za-zÉé]+\d*)?/g);
       for (const m of motifs) {
         const qte = parseInt(m[1], 10), calibre = parseInt(m[2], 10);
@@ -1777,13 +1778,12 @@
         let kg;
         if (m[3]) kg = qte * calibre;              // lot déjà en kg
         else { const p = poidsCode(code, poids); if (!p) continue; kg = qte * calibre * p / 1000; }
-        parCode[code] = (parCode[code] || 0) + kg;
-      }
-      for (const code in parCode) {
-        if (!checks[code]) continue;               // uniquement ce qui est coché en atelier
-        totalEmballe += parCode[code];
-        const t = checks[code];
-        if (typeof t === "number" && t > 1e12) events.push({ t, kg: parCode[code] }); // horodaté → courbe
+        const lot = `${m[1]}x${m[2]}${m[3] ? "kg" : ""} ${code}`;
+        const v = checks[code];
+        if (!valLotAtelier(v, lot)) continue;       // uniquement ce qui est coché en atelier
+        totalEmballe += kg;
+        const t = tsLotAtelier(v, lot);
+        if (typeof t === "number" && t > 1e12) events.push({ t, kg }); // horodaté → courbe
       }
     }
     events.sort((a, b) => a.t - b.t);
@@ -1855,7 +1855,7 @@
       for (const cat of CATEGORIES) {
         const cellule = c[cat];
         if (!cellule) continue;
-        const parCode = {};
+        let catKg = 0;
         const motifs = String(cellule).matchAll(/(\d+)\s*x\s*(\d+)\s*(kg)?\s*([A-Za-zÉé]+\d*)?/g);
         for (const m of motifs) {
           const qte = parseInt(m[1], 10), calibre = parseInt(m[2], 10);
@@ -1865,13 +1865,11 @@
           let kg;
           if (m[3]) kg = qte * calibre;
           else { const p = poidsCode(code, poids); if (!p) continue; kg = qte * calibre * p / 1000; }
-          parCode[code] = (parCode[code] || 0) + kg;
-        }
-        let catKg = 0;
-        for (const code in parCode) {
-          totalCmd += parCode[code];
-          catKg += parCode[code];
-          if (checksAtelier[code]) totalValide += parCode[code];
+          totalCmd += kg;
+          catKg += kg;
+          // Poids validé atelier : par lot (gère la validation par référence)
+          const lot = `${m[1]}x${m[2]}${m[3] ? "kg" : ""} ${code}`;
+          if (valLotAtelier(checksAtelier[code], lot)) totalValide += kg;
         }
         // Poids validé en Palettes : true = toute la catégorie ; objet = seulement les réf. cochées
         const vChk = checks[cat];
@@ -2396,6 +2394,11 @@
     ]
   };
 
+  // Catégorie source de chaque code (ex. "K3" -> "kys", "En3" -> "etoiles") — pour retrouver
+  // la cellule d'origine lors de la validation atelier par référence.
+  const CODE_SOURCE = {};
+  Object.values(COLONNES_REF).forEach(cols => cols.forEach(rc => { CODE_SOURCE[rc.code] = rc.source; }));
+
   // Extrait, d'une cellule, les morceaux dont le code correspond à `code` (ex. "4x48 En3")
   function morceauxParCode(cellule, code) {
     if (!cellule) return [];
@@ -2462,6 +2465,30 @@
       const fait = lotValide(c, cat, lot);
       return `<span class="lot ${col}${fait ? " lot-fait" : ""}">${esc(afficherLot(lot))}</span>`;
     }).join(" ");
+  }
+
+  // ---- Validation ATELIER par référence (checksAtelier) ----
+  // checksAtelier[code] peut valoir : un horodatage (nombre) ou true = tout le code validé
+  // (1 seule réf / legacy) ; un objet { "4x96 K2": <horodatage>, ... } = validation par
+  // référence ; ou absent. (L'horodatage sert au calcul du rythme d'emballage.)
+  function valLotAtelier(v, lot) {
+    if (!v) return false;
+    if (typeof v === "object") return !!v[lot];
+    return true; // nombre (horodatage) ou true = tout le code validé
+  }
+  function tsLotAtelier(v, lot) {
+    if (!v) return null;
+    if (typeof v === "object") { const t = v[lot]; return typeof t === "number" ? t : null; }
+    return typeof v === "number" ? v : null;
+  }
+  function lotValideAtelier(c, code, lot) {
+    return valLotAtelier(c.checksAtelier ? c.checksAtelier[code] : null, lot);
+  }
+  function codeValideAtelier(c, code, lots) {
+    const v = c.checksAtelier ? c.checksAtelier[code] : null;
+    if (!v) return false;
+    if (typeof v === "object") return lots.length > 0 && lots.every(l => v[l]);
+    return true;
   }
 
   // Tous les commentaires d'une commande pour une catégorie donnée (toutes ses références)
@@ -2666,10 +2693,8 @@
       //  - Commandes & Palettes : validé seulement quand toute la ligne est validée en Palettes.
       let valideVue;
       if (estVueProduit) {
-        const codesRemplis = colsRef
-          .filter(rc => morceauxParCode(c[rc.source], rc.code).length > 0)
-          .map(rc => rc.code);
-        valideVue = codesRemplis.length > 0 && codesRemplis.every(code => checksAtelier[code]);
+        const colsRemplies = colsRef.filter(rc => morceauxParCode(c[rc.source], rc.code).length > 0);
+        valideVue = colsRemplies.length > 0 && colsRemplies.every(rc => codeValideAtelier(c, rc.code, morceauxParCode(c[rc.source], rc.code)));
       } else {
         valideVue = tousCoches;
       }
@@ -2733,19 +2758,53 @@
           const clsEtroit = rc.etroit ? " col-etroit" : "";
           const lots = morceauxParCode(c[rc.source], rc.code);
           if (lots.length === 0) { cells += `<td class="${clsEtroit.trim()}"></td>`; continue; }
-          const coche = !!checksAtelier[rc.code];
-          const contenu = lots.map((lot, i) => {
-            const cls = (i % 2 === 0) ? "lot-a" : "lot-b c-" + rc.source;
+          // Contenu d'un lot (belle sélection + commentaire propres à la ligne)
+          const infoLot = (lot) => {
             const key = rc.source + "|" + lot;
             const belle = (c.belles && c.belles[key]) ? ` <span class="belle-cell">Belle sél.</span>` : "";
             const note = (c.notes && c.notes[key]) ? ` <span class="note-cell">📝 ${esc(c.notes[key])}</span>` : "";
-            return `<div class="lot-bloc"><span class="lot ${cls}">${esc(afficherLot(lot))}</span>${belle}${note}</div>`;
-          }).join("");
-          cells += `<td class="cell-prod-check${clsEtroit}">
-              <label class="prod-wrap">
-                <input type="checkbox" class="chk-prod chk-atelier" ${coche ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
-                <span class="${coche ? "chk-coche-texte" : ""}">${contenu}</span>
-              </label></td>`;
+            return belle + note;
+          };
+          const multi = lots.length >= 2;
+          const deplie = cellulesDepliees.has(c.id + "|" + rc.code);
+
+          if (multi && deplie) {
+            // Plusieurs références dans la colonne, déplié : une ligne cochable par référence
+            const rows = lots.map(lot => {
+              const v = lotValideAtelier(c, rc.code, lot);
+              return `<div class="lot-choix${v ? " lot-fait" : ""}" onclick="cocherLotAtelier('${c.id}','${rc.code}','${lot}', ${!v})">
+                  <input type="checkbox" class="chk-prod" ${v ? "checked" : ""} tabindex="-1">
+                  <span class="lot">${esc(afficherLot(lot))}</span>${infoLot(lot)}
+                </div>`;
+            }).join("");
+            cells += `<td class="cell-prod-check cell-multi-ouvert${clsEtroit}" data-id="${c.id}" data-champ="${rc.code}">
+                <div class="multi-head"><span>Valider :</span><span class="multi-fermer" onclick="replierCellule('${c.id}','${rc.code}')">fermer ✕</span></div>
+                ${rows}</td>`;
+          } else if (multi) {
+            // Plusieurs références, replié : cliquer la cellule la déplie pour choisir
+            const toutCoche = codeValideAtelier(c, rc.code, lots);
+            const contenu = lots.map((lot, i) => {
+              const cls = (i % 2 === 0) ? "lot-a" : "lot-b c-" + rc.source;
+              const v = lotValideAtelier(c, rc.code, lot);
+              return `<div class="lot-bloc"><span class="lot ${cls}${v ? " lot-fait" : ""}">${esc(afficherLot(lot))}</span>${infoLot(lot)}</div>`;
+            }).join("");
+            cells += `<td class="cell-prod-check cell-multi${clsEtroit}" data-id="${c.id}" data-champ="${rc.code}" onclick="deplierCellule('${c.id}','${rc.code}')" title="Choisir la référence à valider">
+                <label class="prod-wrap" style="pointer-events:none">
+                  <input type="checkbox" class="chk-prod chk-atelier" ${toutCoche ? "checked" : ""} tabindex="-1">
+                  <span>${contenu}</span>
+                </label>
+                <span class="multi-hint">▾</span></td>`;
+          } else {
+            // Une seule référence : clic = valider / dévalider immédiatement
+            const lot = lots[0];
+            const v = lotValideAtelier(c, rc.code, lot);
+            const contenu = `<div class="lot-bloc"><span class="lot lot-a">${esc(afficherLot(lot))}</span>${infoLot(lot)}</div>`;
+            cells += `<td class="cell-prod-check${clsEtroit}">
+                <label class="prod-wrap">
+                  <input type="checkbox" class="chk-prod chk-atelier" ${v ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
+                  <span class="${v ? "chk-coche-texte" : ""}">${contenu}</span>
+                </label></td>`;
+          }
         }
       } else {
         for (const cat of vue.cols) {
@@ -2829,7 +2888,7 @@
   }
   // Déplier / replier une cellule à plusieurs références (choix de la réf à valider)
   function deplierCellule(id, cat) {
-    if (!peutModifierCommandes) return;
+    // Déplier n'est que de l'affichage (choisir la réf) ; la validation reste gardée par rôle
     cellulesDepliees.add(id + "|" + cat);
     rendreCommandes();
   }
@@ -2877,6 +2936,26 @@
     const avant = (commandes[id] && commandes[id].checksAtelier) ? (commandes[id].checksAtelier[cat] || null) : null;
     pousserUndo(() => db.ref(`commandes/${id}/checksAtelier/${cat}`).set(avant), "case atelier");
     db.ref(`commandes/${id}/checksAtelier/${cat}`).set(etat ? Date.now() : null);
+  }
+  // Valider / dévalider UNE référence précise d'une colonne atelier (cellule à plusieurs réf.)
+  // checksAtelier[code] devient { "4x96 K2": <horodatage>, ... } ; compacté en un horodatage
+  // unique quand toutes les références sont validées (et la case se referme automatiquement).
+  function cocherLotAtelier(id, code, lot, etat) {
+    if (!db) return;
+    const c = commandes[id];
+    if (!c) return;
+    const lots = morceauxParCode(c[CODE_SOURCE[code]], code);
+    const vAvant = (c.checksAtelier && c.checksAtelier[code] !== undefined) ? c.checksAtelier[code] : null;
+    let map = {};
+    if (vAvant && typeof vAvant === "object") map = Object.assign({}, vAvant);
+    else if (vAvant) { const ts = (typeof vAvant === "number") ? vAvant : Date.now(); lots.forEach(l => { map[l] = ts; }); }
+    if (etat) map[lot] = Date.now(); else delete map[lot];
+    const tous = lots.length > 0 && lots.every(l => map[l]);
+    const aucun = !lots.some(l => map[l]);
+    const nouveau = tous ? Date.now() : (aucun ? null : map);
+    if (tous) cellulesDepliees.delete(id + "|" + code); // toutes validées → la case se referme
+    pousserUndo(() => db.ref(`commandes/${id}/checksAtelier/${code}`).set(vAvant), "validation référence atelier");
+    db.ref(`commandes/${id}/checksAtelier/${code}`).set(nouveau);
   }
 
   function tagSource(src) {
