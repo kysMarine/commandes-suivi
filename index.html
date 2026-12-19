@@ -261,7 +261,7 @@
   /* ---- Page Totaux ventes ---- */
   .totaux-layout { display: flex; gap: 14px; align-items: flex-start; padding: 14px 20px 40px; }
   .totaux-wrap {
-    flex: 1; display: grid; grid-template-rows: auto auto auto;
+    flex: 1; display: grid; grid-template-rows: auto auto auto auto;
     gap: 12px; align-items: start; min-width: 0;
     /* grid-template-columns est défini dynamiquement selon le nombre de modules */
   }
@@ -290,14 +290,26 @@
   .poids-input { width: 58px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 5px 6px; font-size: 13px; text-align: right; }
   .poids-input:focus { outline: none; border-color: var(--accent); }
   .poids-u { font-size: 12px; color: var(--text-dim); width: 10px; }
-  /* Colonne par module : 3 lignes alignées entre modules (détail / chiffres / graphique) grâce au subgrid */
+  /* Colonne par module : 4 lignes alignées entre modules (détail / chiffres / graphique / progression) grâce au subgrid */
   .totaux-colonne {
-    display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: 12px; min-width: 0;
+    display: grid; grid-row: span 4; grid-template-rows: subgrid; gap: 12px; min-width: 0;
   }
   .totaux-colonne > * { min-width: 0; }
-  .rythme-chiffres-box, .rythme-graph-box {
+  .rythme-chiffres-box, .rythme-graph-box, .rythme-progress-box {
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
   }
+  /* Diagramme de progression : à faire (haut) / reste (milieu) / déjà emballé (bas, couleur réf.) */
+  .prog-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .prog-head-lab { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
+  .prog-head-val { font-size: 18px; font-weight: 800; color: var(--text); }
+  .prog-head-val .rythme-u { font-size: 11px; }
+  .prog-bar { height: 150px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  .prog-seg { display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; min-height: 0; line-height: 1.15; }
+  .prog-seg .prog-seg-lab { font-size: 10px; font-weight: 600; opacity: 0.85; white-space: nowrap; }
+  .prog-seg .prog-seg-val { font-size: 15px; font-weight: 800; white-space: nowrap; }
+  .prog-reste { background: var(--surface-2); color: var(--text-dim); }
+  .prog-fait { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.35); }
+  .prog-pct { text-align: center; font-size: 11px; color: var(--text-dim); margin-top: 7px; font-weight: 600; }
   .rythme-chiffres-box { display: flex; gap: 16px; flex-wrap: wrap; }
   .rythme-kpi { display: flex; flex-direction: column; }
   .rythme-val { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.1; }
@@ -1039,6 +1051,11 @@
         <datalist id="liste_clients"></datalist>
       </div>
     </div>
+    <!-- Déplacer la commande vers un autre jour (affiché seulement en modification) -->
+    <div class="field" id="f_date_bloc" style="display:none">
+      <label>📅 Date de la commande <span style="color:var(--text-dim);font-weight:400">— change le jour pour déplacer la commande</span></label>
+      <input id="f_date" type="date">
+    </div>
     <div class="field">
       <label class="cat-label"><span class="cat-chip" style="background:var(--c-etoiles)"></span> Étoiles</label>
       <div class="lignes" id="lignes_etoiles"></div>
@@ -1417,8 +1434,11 @@
   function planifierRafraichir() {
     clearTimeout(rafraichirTimer);
     rafraichirTimer = setTimeout(() => {
+      // On choisit une journée automatiquement UNIQUEMENT au tout premier affichage
+      // (aucune journée encore sélectionnée). On ne réinitialise JAMAIS une journée déjà
+      // choisie par l'utilisateur, même si elle ne contient pas encore de commande — sinon
+      // un évènement de synchro ferait revenir la date sur aujourd'hui pendant la saisie.
       if (journeeAffichee === null) choisirJourneeInitiale();
-      else if (!listeJournees().some(j => j.libelle === journeeAffichee)) choisirJourneeInitiale();
       majLabelJournee();
       rendreCommandes();
       rendreStock();
@@ -2000,6 +2020,24 @@
             <div class="rythme-kpi"><span class="rythme-val">${fmt(ryth.total)}<span class="rythme-u">kg</span></span><span class="rythme-lab">déjà emballé</span></div>
           </div>`;
         html += `<div class="rythme-graph-box"><div class="rythme-graph-titre">Emballé par heure</div>${svgBarresRythme(ryth.events, COULEURS_CAT[cat])}</div>`;
+
+        // 4) Diagramme de progression (temps réel) : à faire / reste / déjà emballé
+        const aFaire = totalCmdKg;
+        const fait = Math.min(Math.max(ryth.total, 0), aFaire);
+        const reste = Math.max(aFaire - fait, 0);
+        const coul = COULEURS_CAT[cat];
+        const pct = aFaire > 0 ? Math.round(fait / aFaire * 100) : 0;
+        // Les deux segments se partagent la hauteur au prorata (flex-grow) ; un min-height
+        // garantit qu'un petit segment reste lisible.
+        const segReste = reste > 0
+          ? `<div class="prog-seg prog-reste" style="flex-grow:${reste};${reste < aFaire * 0.12 ? "min-height:26px" : ""}"><span class="prog-seg-lab">Reste à emballer</span><span class="prog-seg-val">${fmt(reste)} kg</span></div>`
+          : "";
+        const segFait = `<div class="prog-seg prog-fait" style="flex-grow:${Math.max(fait, 0.0001)};background:${coul};${fait < aFaire * 0.12 && fait > 0 ? "min-height:26px" : ""}"><span class="prog-seg-lab">Déjà emballé</span><span class="prog-seg-val">${fmt(fait)} kg</span></div>`;
+        html += `<div class="rythme-progress-box">
+            <div class="prog-head"><span class="prog-head-lab">À faire</span><span class="prog-head-val">${fmt(aFaire)}<span class="rythme-u">kg</span></span></div>
+            <div class="prog-bar">${segReste}${segFait}</div>
+            <div class="prog-pct">${pct}% emballé</div>
+          </div>`;
       }
 
       colonne.innerHTML = html;
@@ -3153,6 +3191,15 @@
       document.getElementById("f_"+f).value = c ? (c[f] || "") : "");
     // Case Rajout
     document.getElementById("opt_rajout").checked = c ? !!c.rajout : false;
+    // Sélecteur de date : visible seulement en modification, pré-rempli avec la date actuelle
+    const blocDate = document.getElementById("f_date_bloc");
+    if (editCommandeId) {
+      blocDate.style.display = "";
+      document.getElementById("f_date").value = dateDeCommande(c) || "";
+    } else {
+      blocDate.style.display = "none";
+      document.getElementById("f_date").value = "";
+    }
 
     // Zones structurées : pré-remplies en modification, une ligne vierge sinon
     ["etoiles","baby","kys","fines","easy","plate"].forEach(cat => {
@@ -3199,6 +3246,16 @@
       ["coffrets","cadeaux"].forEach(cat => maj[cat] = document.getElementById("f_"+cat).value.trim());
       const notesMaj = collecterNotes();
       maj.notes = Object.keys(notesMaj).length ? notesMaj : null;
+      // Déplacement vers un autre jour : si la date choisie diffère de la date actuelle,
+      // on met à jour le libellé de journée (la commande se transfère à ce jour-là).
+      const nouvDate = document.getElementById("f_date").value;
+      if (nouvDate && nouvDate !== dateDeCommande(commandes[editCommandeId])) {
+        const d = new Date(nouvDate + "T12:00:00");
+        if (!isNaN(d)) {
+          maj.journee = libelleDepuisDate(d);
+          maj.dateCreation = d.getTime(); // ancre la date de référence sur le jour cible
+        }
+      }
       const avantCmd = commandes[editCommandeId] ? snapshot(commandes[editCommandeId]) : null;
       const idFige = editCommandeId;
       if (avantCmd) pousserUndo(() => db.ref("commandes/" + idFige).set(avantCmd), "modification commande");
