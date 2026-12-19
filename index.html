@@ -2029,8 +2029,9 @@
         const pct = aFaire > 0 ? Math.round(fait / aFaire * 100) : 0;
         // Les deux segments se partagent la hauteur au prorata (flex-grow) ; un min-height
         // garantit qu'un petit segment reste lisible.
+        const pctReste = aFaire > 0 ? Math.round(reste / aFaire * 100) : 0;
         const segReste = reste > 0
-          ? `<div class="prog-seg prog-reste" style="flex-grow:${reste};${reste < aFaire * 0.12 ? "min-height:48px" : ""}"><span class="prog-seg-lab">Reste à emballer</span><span class="prog-seg-val">${fmt(reste)} kg</span></div>`
+          ? `<div class="prog-seg prog-reste" style="flex-grow:${reste};${reste < aFaire * 0.12 ? "min-height:48px" : ""}"><span class="prog-seg-lab">Reste à emballer</span><span class="prog-seg-val">${fmt(reste)} kg (${pctReste}%)</span></div>`
           : "";
         const segFait = `<div class="prog-seg prog-fait" style="flex-grow:${Math.max(fait, 0.0001)};background:${coul};${fait < aFaire * 0.12 && fait > 0 ? "min-height:48px" : ""}"><span class="prog-seg-lab">Déjà emballé</span><span class="prog-seg-val">${fmt(fait)} kg</span></div>`;
         html += `<div class="rythme-progress-box">
