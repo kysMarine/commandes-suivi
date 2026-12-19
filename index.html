@@ -416,6 +416,24 @@
   .page { display: none; }
   .page.active { display: block; }
 
+  /* Conteneur de l'appli en colonne (l'en-tête reste en haut, le contenu dessous) */
+  #appContent { flex-direction: column; min-height: 0; }
+
+  /* Sur ordinateur, la page Commandes tient dans la hauteur de l'écran : l'en-tête, les
+     onglets et les boutons restent fixes en haut, et SEUL le tableau défile (une seule barre,
+     plus de barre de défilement de la fenêtre). */
+  @media (min-width: 1025px) {
+    body.page-commandes { height: 100vh; overflow: hidden; }
+    body.page-commandes #appContent { height: 100vh; }
+    body.page-commandes #pageCommandes.active {
+      flex: 1 1 auto; min-height: 0;
+      display: flex; flex-direction: column;
+    }
+    body.page-commandes #pageCommandes > .table-wrap {
+      flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: 12px;
+    }
+  }
+
   /* ---- Barre d'actions ---- */
   .toolbar {
     padding: 14px 20px;
@@ -1282,7 +1300,9 @@
     if (u && u.statut === "valide") {
       // Accès accordé
       document.getElementById("pendingScreen").style.display = "none";
-      document.getElementById("appContent").style.display = "block";
+      document.getElementById("appContent").style.display = "flex";
+      // Page Commandes active par défaut au démarrage → verrou hauteur écran (ordinateur)
+      document.body.classList.toggle("page-commandes", document.getElementById("pageCommandes").classList.contains("active"));
       // Onglets Utilisateurs et Clients visibles seulement pour les admins
       const estAdmin = (u.role === "admin");
       const peutGererClients = (u.role === "admin" || u.role === "responsable");
@@ -1686,6 +1706,8 @@
 
   // --- Navigation onglets ---
   function afficherPage(p) {
+    // Seule la page Commandes est verrouillée à la hauteur de l'écran (barre unique)
+    document.body.classList.toggle("page-commandes", p === "commandes");
     document.getElementById("pageCommandes").classList.toggle("active", p === "commandes");
     document.getElementById("pageTotaux").classList.toggle("active", p === "totaux");
     document.getElementById("pageStock").classList.toggle("active", p === "stock");
@@ -1730,6 +1752,7 @@
   // Poids (g) d'une pièce pour un code donné ("Coffrets" est calculé, les autres viennent du tableau)
   function poidsCode(code, poids) {
     if (code === "Coffrets") return poidsCoffret(poids);
+    if (code === "KH") return poids["K3"] || 0;   // « Huîtres K » = de la K3 sous un autre nom
     return poids[code] || 0;
   }
 
@@ -2330,6 +2353,13 @@
 
 
   // Colore en alternance (blanc / gris) chaque lot d'une cellule à plusieurs références
+  // Libellé d'affichage d'un code (le code stocké reste court, ex. "KH" -> "Huîtres K")
+  function libelleCode(code) { return (typeof LIBELLES_CODES !== "undefined" && LIBELLES_CODES[code]) || code; }
+  // Remplace, pour l'affichage uniquement, le code final d'un lot par son libellé
+  function afficherLot(lot) {
+    return String(lot).replace(/(\s)([A-Za-zÉéÈèÀàÊêÎîÔôÛû]+\d*)\s*$/, (m, sp, code) => sp + libelleCode(code));
+  }
+
   function colorerLots(texte, cat) {
     if (!texte) return "";
     // Chaque lot (ex. « 4x48 En3 ») est enveloppé dans un span insécable : il ne peut pas
@@ -2340,7 +2370,7 @@
     let i = 0;
     return esc(String(texte)).replace(
       /\d+\s*x\s*\d+\s*(?:kg)?(?:\s*[A-Za-zÉéÈèÀàÊêÎîÔôÛû]+\d*)?/g,
-      (m) => `<span class="lot ${(i++ % 2 === 0) ? "lot-a" : "lot-b" + cc}">${m.trim()}</span>`
+      (m) => `<span class="lot ${(i++ % 2 === 0) ? "lot-a" : "lot-b" + cc}">${afficherLot(m.trim())}</span>`
     );
   }
 
@@ -2355,7 +2385,8 @@
       { code: "bbk", source: "baby", libelle: "Baby" }
     ],
     kys: [
-      { code: "K1", source: "kys" }, { code: "K2", source: "kys" }, { code: "K3", source: "kys" }, { code: "K4", source: "kys", etroit: true }
+      { code: "K1", source: "kys" }, { code: "K2", source: "kys" }, { code: "K3", source: "kys" }, { code: "K4", source: "kys", etroit: true },
+      { code: "KH", source: "kys", etroit: true, libelle: "Huîtres K" }
     ],
     fec: [
       { code: "F1", source: "fines" }, { code: "F2", source: "fines" }, { code: "F3", source: "fines" }, { code: "F4", source: "fines", etroit: true },
@@ -2429,7 +2460,7 @@
     return lots.map((lot, i) => {
       const col = (i % 2 === 0) ? "lot-a" : "lot-b" + cc;
       const fait = lotValide(c, cat, lot);
-      return `<span class="lot ${col}${fait ? " lot-fait" : ""}">${esc(lot)}</span>`;
+      return `<span class="lot ${col}${fait ? " lot-fait" : ""}">${esc(afficherLot(lot))}</span>`;
     }).join(" ");
   }
 
@@ -2708,7 +2739,7 @@
             const key = rc.source + "|" + lot;
             const belle = (c.belles && c.belles[key]) ? ` <span class="belle-cell">Belle sél.</span>` : "";
             const note = (c.notes && c.notes[key]) ? ` <span class="note-cell">📝 ${esc(c.notes[key])}</span>` : "";
-            return `<div class="lot-bloc"><span class="lot ${cls}">${esc(lot)}</span>${belle}${note}</div>`;
+            return `<div class="lot-bloc"><span class="lot ${cls}">${esc(afficherLot(lot))}</span>${belle}${note}</div>`;
           }).join("");
           cells += `<td class="cell-prod-check${clsEtroit}">
               <label class="prod-wrap">
@@ -2740,7 +2771,7 @@
                 const v = lotValide(c, cat, lot);
                 return `<div class="lot-choix${v ? " lot-fait" : ""}" onclick="cocherLot('${c.id}','${cat}','${lot}', ${!v})">
                     <input type="checkbox" class="chk-prod" ${v ? "checked" : ""} tabindex="-1">
-                    <span class="lot">${esc(lot)}</span>
+                    <span class="lot">${esc(afficherLot(lot))}</span>
                   </div>`;
               }).join("");
               cells += `<td class="cell-prod-check cell-multi-ouvert" data-id="${c.id}" data-champ="${cat}">
@@ -2892,11 +2923,13 @@
   const CONFIG_PRODUITS = {
     etoiles: { codes: ["En0","En1","En2","En3","En4"], codeAuto: null, codeDefaut: "En3" },
     baby:    { codes: null, codeAuto: "bbk" },   // pas de code à choisir : toujours bbk
-    kys:     { codes: ["K1","K2","K3","K4"], codeAuto: null, codeDefaut: "K2" },
+    kys:     { codes: ["K1","K2","K3","K4","KH"], codeAuto: null, codeDefaut: "K2" },
     fines:   { codes: ["F1","F2","F3","F4"], codeAuto: null },
     easy:    { codes: ["Easy2","Easy3"], codeAuto: null },
     plate:   { codes: null, codeAuto: "Plate" }  // une seule référence : toujours Plate
   };
+  // Libellés d'affichage pour certains codes dans les menus déroulants (le code stocké reste court)
+  const LIBELLES_CODES = { KH: "Huîtres K" };
 
   // Crée une ligne de saisie (nombre + calibre + code) pour une catégorie
   function ajouterLigne(cat, valeurs) {
@@ -2906,7 +2939,7 @@
     ligne.className = "ligne-produit";
 
     const selCode = conf.codes
-      ? `<select class="code">${conf.codes.map(c => `<option value="${c}"${c === conf.codeDefaut ? " selected" : ""}>${c}</option>`).join("")}</select>`
+      ? `<select class="code">${conf.codes.map(c => `<option value="${c}"${c === conf.codeDefaut ? " selected" : ""}>${LIBELLES_CODES[c] || c}</option>`).join("")}</select>`
       : "";
 
     // « Bs » (belle sélection) seulement pour Étoiles et Baby ; « C » (commentaire) pour toutes
