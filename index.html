@@ -3060,8 +3060,8 @@
       ? `<select class="code">${conf.codes.map(c => `<option value="${c}"${c === conf.codeDefaut ? " selected" : ""}>${LIBELLES_CODES[c] || c}</option>`).join("")}</select>`
       : "";
 
-    // « Bs » (belle sélection) seulement pour Étoiles et Baby ; « C » (commentaire) pour toutes
-    const caseBs = (cat === "etoiles" || cat === "baby")
+    // « Bs » (belle sélection) pour Étoiles, Baby, Kys et Fines ; « C » (commentaire) pour toutes
+    const caseBs = (cat === "etoiles" || cat === "baby" || cat === "kys" || cat === "fines")
       ? `<label class="chk-stack" title="Belle sélection"><span class="chk-lab">Bs</span><input type="checkbox" class="bs-toggle"></label>`
       : "";
 
@@ -3092,10 +3092,10 @@
     }
   }
 
-  // Construit l'objet des belles sélections par ligne { "cat|code": true } (Étoiles & Baby)
+  // Construit l'objet des belles sélections par ligne { "cat|code": true } (Étoiles, Baby, Kys, Fines)
   function collecterBelles() {
     const belles = {};
-    ["etoiles","baby"].forEach(cat => {
+    ["etoiles","baby","kys","fines"].forEach(cat => {
       const conf = CONFIG_PRODUITS[cat];
       document.querySelectorAll("#lignes_" + cat + " .ligne-produit").forEach(l => {
         const bs = l.querySelector(".bs-toggle");
