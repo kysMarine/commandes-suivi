@@ -300,16 +300,16 @@
   }
   /* Diagramme de progression : à faire (haut) / reste (milieu) / déjà emballé (bas, couleur réf.) */
   .prog-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-  .prog-head-lab { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
-  .prog-head-val { font-size: 18px; font-weight: 800; color: var(--text); }
-  .prog-head-val .rythme-u { font-size: 11px; }
+  .prog-head-lab { font-size: 11px; font-weight: 700; color: #fff; text-transform: uppercase; letter-spacing: 0.4px; }
+  .prog-head-val { font-size: 18px; font-weight: 800; color: #fff; }
+  .prog-head-val .rythme-u { font-size: 11px; color: #fff; }
   .prog-bar { height: 150px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
-  .prog-seg { display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; min-height: 0; line-height: 1.15; }
-  .prog-seg .prog-seg-lab { font-size: 10px; font-weight: 600; opacity: 0.85; white-space: nowrap; }
+  .prog-seg { display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; min-height: 0; line-height: 1.15; color: #fff; }
+  .prog-seg .prog-seg-lab { font-size: 10px; font-weight: 600; opacity: 0.9; white-space: nowrap; }
   .prog-seg .prog-seg-val { font-size: 15px; font-weight: 800; white-space: nowrap; }
-  .prog-reste { background: var(--surface-2); color: var(--text-dim); }
+  .prog-reste { background: var(--surface-2); color: #fff; }
   .prog-fait { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.35); }
-  .prog-pct { text-align: center; font-size: 11px; color: var(--text-dim); margin-top: 7px; font-weight: 600; }
+  .prog-pct { text-align: center; font-size: 11px; color: #fff; margin-top: 7px; font-weight: 600; }
   .rythme-chiffres-box { display: flex; gap: 16px; flex-wrap: wrap; }
   .rythme-kpi { display: flex; flex-direction: column; }
   .rythme-val { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.1; }
