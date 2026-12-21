@@ -552,6 +552,9 @@
   td.client { font-weight: 600; }
   td.camion { font-size: 13px; color: var(--text-dim); white-space: nowrap; width: 1%; }
   .th-camion { width: 1%; white-space: nowrap; }
+  /* Colonne Total (Palettes) : nombre de bourriches de la ligne entière */
+  .th-total { width: 1%; white-space: nowrap; text-align: center; }
+  td.col-total { text-align: center; font-weight: 800; font-size: 16px; color: var(--text); white-space: nowrap; width: 1%; }
   .src-tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: middle; }
   .src-telegram { background: var(--accent-soft); color: #bfe6e5; }
   .src-manuel { background: #3a3550; color: #c9bce0; }
@@ -2540,6 +2543,25 @@
     if (typeof v === "object") return lots.length > 0 && lots.every(l => v[l]);
     return true;
   }
+  // Total de la ligne = somme des quantités (1er nombre de chaque "NxM") sur les références
+  // en bourriches, + le nombre de coffrets et de cadeaux (1er nombre de leur champ).
+  function totalBourriches(c) {
+    let n = 0;
+    for (const cat of ["etoiles", "baby", "kys", "fines", "easy", "plate"]) {
+      const cell = c[cat];
+      if (!cell) continue;
+      for (const m of String(cell).matchAll(/(\d+)\s*x\s*\d+/g)) n += parseInt(m[1], 10) || 0;
+    }
+    // Coffrets et cadeaux : champs libres → on ajoute le nombre indiqué (1er nombre du champ)
+    for (const cat of ["coffrets", "cadeaux"]) {
+      const cell = c[cat];
+      if (!cell) continue;
+      const m = String(cell).match(/\d+/);
+      if (m) n += parseInt(m[0], 10) || 0;
+    }
+    return n;
+  }
+
   // Une commande est "validée pour la vue produit courante" quand toutes ses colonnes
   // remplies (dans cette vue) sont cochées en atelier.
   function vueProduitValidee(c, colsRef) {
@@ -2712,6 +2734,7 @@
     let theadHtml = "<tr>";
     if (avecCaseClient) theadHtml += "<th></th>"; // colonne case client
     theadHtml += "<th class=\"th-camion\">Camion</th><th>Client</th>";
+    if (estPalettes) theadHtml += "<th class=\"th-total\">Total</th>"; // nb de bourriches de la ligne
     if (estVueProduit) {
       for (const rc of colsRef) {
         theadHtml += `<th class="${rc.etroit ? "col-etroit" : ""}">${rc.libelle || rc.code}</th>`;
@@ -2842,6 +2865,11 @@
           </td>`;
       } else {
         cells += `<td class="client">${esc(c.client)}${tagSource(c.source)}${tagRajout}${tagBelle}</td>`;
+      }
+
+      // Palettes : colonne Total = nombre de bourriches de toute la ligne (toutes références)
+      if (estPalettes) {
+        cells += `<td class="col-total">${totalBourriches(c)}</td>`;
       }
 
       if (estVueProduit) {
