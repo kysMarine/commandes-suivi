@@ -235,6 +235,9 @@
   /* Colonnes peu utilisées (En0, En1, K4, F4) : largeur réduite au contenu */
   th.col-etroit, td.col-etroit { min-width: 0; width: 1%; }
   .chk-coche-texte { text-decoration: line-through; opacity: 0.55; }
+  /* Palettes : lot + point de validation atelier dessous */
+  .lot-pal { display: inline-flex; flex-direction: column; align-items: center; vertical-align: top; }
+  .atelier-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 3px; flex: 0 0 auto; box-shadow: 0 0 3px rgba(0,0,0,0.4); }
   /* Lot validé individuellement (Palettes, cellule à plusieurs références) */
   .lot.lot-fait { text-decoration: line-through; opacity: 0.5; }
   /* Cellule Palettes à plusieurs références, repliée : cliquer déplie pour choisir */
@@ -2516,7 +2519,13 @@
     return lots.map((lot, i) => {
       const col = (i % 2 === 0) ? "lot-a" : "lot-b" + cc;
       const fait = lotValide(c, cat, lot);
-      return `<span class="lot ${col}${fait ? " lot-fait" : ""}">${esc(afficherLot(lot))}</span>`;
+      // Point de validation ATELIER : si cette référence a été validée dans son atelier,
+      // on affiche un petit point sous le lot, à la couleur de la catégorie.
+      const code = lot.split(" ")[1] || "";
+      const dot = (code && lotValideAtelier(c, code, lot))
+        ? `<span class="atelier-dot" style="background:var(--c-${cat})" title="Validé en atelier"></span>`
+        : "";
+      return `<span class="lot-pal"><span class="lot ${col}${fait ? " lot-fait" : ""}">${esc(afficherLot(lot))}</span>${dot}</span>`;
     }).join(" ");
   }
 
@@ -2970,7 +2979,7 @@
               cells += `<td class="cell-prod-check" data-id="${c.id}" data-champ="${cat}">
                   <label class="prod-wrap">
                     <input type="checkbox" class="chk-prod" ${toutValide ? "checked" : ""} onclick="cocherProduit('${c.id}', '${cat}', this.checked)">
-                    <span class="${toutValide ? "chk-coche-texte" : ""}">${colorerLots(valeur, cat)}</span>
+                    <span>${rendreLotsColores(c, cat, valeur)}</span>
                   </label></td>`;
             }
           } else if (estPalettes) {
