@@ -1760,7 +1760,7 @@
     En2: 120, En3: 100, En4: 75, Easy2: 100, Easy3: 75, Plate: 80
   };
   // Codes affichés dans le tableau éditable (ceux sans défaut sont à remplir si besoin)
-  const CODES_POIDS = ["En0","En1","En2","En3","En4","bbk","K1","K2","K3","K4","F1","F2","F3","F4","Easy2","Easy3","Plate"];
+  const CODES_POIDS = ["En0","En1","En2","En3","En4","bbk","K0","K1","K2","K3","K4","F1","F2","F3","F4","Easy2","Easy3","Plate"];
   // Modules concernés par le rythme d'emballage
   const MODULES_RYTHME = ["etoiles","baby","kys","fines","easy"];
   let poidsFirebase = {};
@@ -2422,7 +2422,7 @@
       { code: "bbk", source: "baby", libelle: "Baby" }
     ],
     kys: [
-      { code: "K1", source: "kys" }, { code: "K2", source: "kys" }, { code: "K3", source: "kys" }, { code: "K4", source: "kys", etroit: true },
+      { code: "K0", source: "kys" }, { code: "K1", source: "kys" }, { code: "K2", source: "kys" }, { code: "K3", source: "kys" }, { code: "K4", source: "kys", etroit: true },
       { code: "KH", source: "kys", etroit: true, libelle: "Huîtres K" }
     ],
     fec: [
@@ -3041,7 +3041,7 @@
   const CONFIG_PRODUITS = {
     etoiles: { codes: ["En0","En1","En2","En3","En4"], codeAuto: null, codeDefaut: "En3" },
     baby:    { codes: null, codeAuto: "bbk" },   // pas de code à choisir : toujours bbk
-    kys:     { codes: ["K1","K2","K3","K4","KH"], codeAuto: null, codeDefaut: "K2" },
+    kys:     { codes: ["K0","K1","K2","K3","K4","KH"], codeAuto: null, codeDefaut: "K2" },
     fines:   { codes: ["F1","F2","F3","F4"], codeAuto: null },
     easy:    { codes: ["Easy2","Easy3"], codeAuto: null },
     plate:   { codes: null, codeAuto: "Plate" }  // une seule référence : toujours Plate
