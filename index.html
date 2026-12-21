@@ -454,6 +454,14 @@
     align-items: center;
     flex-wrap: wrap;
   }
+  /* La barre d'outils de la page Commandes (dont la recherche) reste collée en haut au
+     défilement — utile en Palettes et sur tablette (le décalage 'top' est ajusté en JS). */
+  #pageCommandes > .toolbar {
+    position: sticky;
+    top: 97px;
+    z-index: 48;
+    background: var(--bg);
+  }
   .btn {
     background: var(--accent);
     color: #fff;
@@ -894,6 +902,7 @@
     <button class="btn" id="btnNouvelleCommande" onclick="ouvrirModaleCommande()">+ Nouvelle commande</button>
     <input class="search" id="search" placeholder="Rechercher un client…" oninput="rendreCommandes()">
     <span class="count" id="count"></span>
+    <button class="btn btn-ghost" id="btnMasquerValidees" style="display:none;margin-left:0" onclick="basculerMasquerValidees()" title="Masquer ou afficher les lignes déjà validées"></button>
     <button class="btn btn-ghost" id="btnPleinEcran" onclick="entrerPleinEcran()" title="Afficher les commandes en plein écran">⛶ Plein écran</button>
   </div>
 
@@ -1320,6 +1329,8 @@
       document.getElementById("appContent").style.display = "flex";
       // Page Commandes active par défaut au démarrage → verrou hauteur écran (ordinateur)
       document.body.classList.toggle("page-commandes", document.getElementById("pageCommandes").classList.contains("active"));
+      majStickyToolbar();
+      majBoutonMasquer();
       // Onglets Utilisateurs et Clients visibles seulement pour les admins
       const estAdmin = (u.role === "admin");
       const peutGererClients = (u.role === "admin" || u.role === "responsable");
@@ -2529,6 +2540,13 @@
     if (typeof v === "object") return lots.length > 0 && lots.every(l => v[l]);
     return true;
   }
+  // Une commande est "validée pour la vue produit courante" quand toutes ses colonnes
+  // remplies (dans cette vue) sont cochées en atelier.
+  function vueProduitValidee(c, colsRef) {
+    if (!colsRef) return false;
+    const cols = colsRef.filter(rc => morceauxParCode(c[rc.source], rc.code).length > 0);
+    return cols.length > 0 && cols.every(rc => codeValideAtelier(c, rc.code, morceauxParCode(c[rc.source], rc.code)));
+  }
 
   // Tous les commentaires d'une commande pour une catégorie donnée (toutes ses références)
   function notesCat(c, cat) {
@@ -2543,6 +2561,32 @@
   // Clés "id|cat" — état d'affichage uniquement, non persisté.
   const cellulesDepliees = new Set();
 
+  // Masquer les lignes validées dans les vues atelier (préférence persistée). Défaut : activé.
+  let masquerValidees = localStorage.getItem("masquerValidees") !== "0";
+  // Décale la barre d'outils collante juste sous l'en-tête + les onglets (hauteurs réelles)
+  function majStickyToolbar() {
+    const tb = document.querySelector("#pageCommandes .toolbar");
+    const hd = document.querySelector("header");
+    const nv = document.querySelector("nav.tabs");
+    if (tb && hd && nv && hd.offsetHeight) tb.style.top = (hd.offsetHeight + nv.offsetHeight) + "px";
+  }
+  window.addEventListener("resize", majStickyToolbar);
+
+  function basculerMasquerValidees() {
+    masquerValidees = !masquerValidees;
+    localStorage.setItem("masquerValidees", masquerValidees ? "1" : "0");
+    majBoutonMasquer();
+    rendreCommandes();
+  }
+  function majBoutonMasquer() {
+    const b = document.getElementById("btnMasquerValidees");
+    if (!b) return;
+    const estProduit = ["etoiles","baby","kys","fec"].includes(vueCommandes);
+    b.style.display = estProduit ? "" : "none";
+    b.textContent = masquerValidees ? "👁 Afficher validées" : "🙈 Masquer validées";
+    b.classList.toggle("actif", masquerValidees);
+  }
+
   function changerVue(vue) {
     // Traçabilité réservée : un employé est renvoyé sur Commandes
     if (vue === "tracabilite" && !peutModifierCommandes) vue = "toutes";
@@ -2553,6 +2597,7 @@
     const estTraca = (vue === "tracabilite");
     document.getElementById("panneauTracabilite").style.display = estTraca ? "block" : "none";
     document.querySelector("#pageCommandes .table-wrap").style.display = estTraca ? "none" : "";
+    majBoutonMasquer();
     if (estTraca) chargerTracabilite();
     else rendreCommandes();
   }
@@ -2697,11 +2742,26 @@
 
     if (filtre) liste = liste.filter(c => (c.client || "").toLowerCase().includes(filtre));
 
+    // Masquage des lignes validées (vues atelier uniquement), avec ré-affichage automatique :
+    // si un client a encore une ligne à faire dans cette vue (ex. un rajout tombé après
+    // validation), on ré-affiche AUSSI ses lignes déjà validées.
+    let masquageActif = false;
+    if (masquerValidees && estVueProduit) {
+      const avant = liste.length;
+      const clientsAFaire = new Set();
+      for (const c of liste) if (!vueProduitValidee(c, colsRef)) clientsAFaire.add(slugClient(c.client || ""));
+      liste = liste.filter(c => !vueProduitValidee(c, colsRef) || clientsAFaire.has(slugClient(c.client || "")));
+      masquageActif = liste.length < avant;
+    }
+
     document.getElementById("emptyCommandes").style.display = liste.length ? "none" : "block";
     if (!liste.length) {
       const aujCle = cleDate(new Date());
       const estAuj = journeeAffichee && listeJournees().some(j => j.libelle === journeeAffichee && j.cle === aujCle);
-      if (!journeeAffichee || (journeeAffichee && estAuj && Object.keys(commandes).length === 0)) {
+      if (masquageActif) {
+        document.getElementById("emptyTitre").textContent = "Tout est validé ✓";
+        document.getElementById("emptyTexte").textContent = "Toutes les lignes de cette vue sont emballées. Clique sur « Afficher validées » pour les revoir.";
+      } else if (!journeeAffichee || (journeeAffichee && estAuj && Object.keys(commandes).length === 0)) {
         document.getElementById("emptyTitre").textContent = "Aucune commande aujourd'hui";
         document.getElementById("emptyTexte").textContent = "Les commandes Telegram et les saisies manuelles apparaîtront ici.";
       } else {
@@ -2730,13 +2790,7 @@
       //  - vues produit (Étoiles/Baby/Kys/Fines) : validé quand toutes les colonnes remplies
       //    de cette vue sont cochées (cases d'atelier) ;
       //  - Commandes & Palettes : validé seulement quand toute la ligne est validée en Palettes.
-      let valideVue;
-      if (estVueProduit) {
-        const colsRemplies = colsRef.filter(rc => morceauxParCode(c[rc.source], rc.code).length > 0);
-        valideVue = colsRemplies.length > 0 && colsRemplies.every(rc => codeValideAtelier(c, rc.code, morceauxParCode(c[rc.source], rc.code)));
-      } else {
-        valideVue = tousCoches;
-      }
+      let valideVue = estVueProduit ? vueProduitValidee(c, colsRef) : tousCoches;
       // Contour rouge animé tant que le rajout n'est pas validé dans la vue courante
       if (c.rajout && !valideVue) tr.classList.add("rajout");
 
