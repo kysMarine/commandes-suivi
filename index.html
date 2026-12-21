@@ -486,13 +486,28 @@
   body.plein-ecran header,
   body.plein-ecran nav.tabs,
   body.plein-ecran .journee-bar,
-  body.plein-ecran .toolbar,
   body.plein-ecran .sous-onglets,
   body.plein-ecran #configWarning { display: none !important; }
   body.plein-ecran .table-wrap {
     margin: 0; border: none; border-radius: 0;
     max-height: 100vh; overflow: auto;
+    padding-top: 48px; /* laisse la place à la barre de recherche fixe */
   }
+  /* Plein écran : on garde UNIQUEMENT la recherche, en barre fixe tout en haut */
+  body.plein-ecran .toolbar {
+    display: flex !important;
+    position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; z-index: 9000;
+    margin: 0; padding: 6px 54px 6px 10px;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    gap: 8px; flex-wrap: nowrap; align-items: center;
+  }
+  body.plein-ecran .toolbar > #btnNouvelleCommande,
+  body.plein-ecran .toolbar > #count,
+  body.plein-ecran .toolbar > #btnMasquerValidees,
+  body.plein-ecran .toolbar > #btnPleinEcran { display: none !important; }
+  body.plein-ecran .toolbar > .search { flex: 1; max-width: none; min-width: 0; margin: 0; }
+  /* En plein écran, les en-têtes de colonnes se collent sous la barre de recherche */
+  body.plein-ecran thead th { top: 48px; }
   /* Petit bouton discret pour quitter le plein écran (indispensable sur mobile) */
   .btn-sortie-pe {
     position: fixed; top: 10px; right: 10px; z-index: 10000;
@@ -1838,9 +1853,9 @@
     if (events.length === 0) return '<div class="rythme-note">En attente d\'emballage…</div>';
     const buckets = {};
     events.forEach(e => { const d = new Date(e.t); d.setMinutes(0, 0, 0); const h = d.getTime(); buckets[h] = (buckets[h] || 0) + e.kg; });
-    const hrs = Object.keys(buckets).map(Number).sort((a, b) => a - b);
-    const allH = [];
-    for (let h = hrs[0]; h <= hrs[hrs.length - 1]; h += 3600000) allH.push(h);
+    // On n'affiche QUE les heures où quelque chose a été emballé (pas de plage continue) :
+    // ça évite les colonnes vides et les heures sans données.
+    const allH = Object.keys(buckets).map(Number).sort((a, b) => a - b);
     const maxKg = Math.max.apply(null, allH.map(h => buckets[h] || 0)) || 1;
     const W = 240, H = 96, padB = 18, padT = 14, n = allH.length;
     let bars = "", labels = "", vals = "";
