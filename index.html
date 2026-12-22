@@ -496,6 +496,7 @@
   body.plein-ecran .toolbar > #btnNouvelleCommande,
   body.plein-ecran .toolbar > #count,
   body.plein-ecran .toolbar > #btnMasquerValidees,
+  body.plein-ecran .toolbar > #btnImprimer,
   body.plein-ecran .toolbar > #btnPleinEcran { display: none !important; }
   body.plein-ecran .toolbar > .search { flex: 1; max-width: none; min-width: 0; margin: 0; }
   /* En plein écran, les en-têtes de colonnes se collent sous la barre de recherche */
@@ -695,7 +696,27 @@
     }
     body.impression-traca #tracaPrint h1 { font-size: 20px; margin: 0 0 14px; }
     body.impression-traca #tracaPrint .traca-print-corps { white-space: pre-wrap; font-size: 14px; line-height: 1.6; }
+    /* Impression du TABLEAU DE COMMANDE (version propre : sans barré, sans vert, rajouts regroupés) */
+    body.impression-commande * { visibility: hidden; }
+    body.impression-commande #commandePrint, body.impression-commande #commandePrint * { visibility: visible; }
+    body.impression-commande #commandePrint {
+      display: block; position: absolute; left: 0; top: 0; width: 100%;
+      padding: 10px; color: #000; background: #fff;
+    }
   }
+  /* Zone d'impression du tableau de commande (cachée à l'écran, ne sert qu'au PDF/impression) */
+  #commandePrint { display: none; }
+  #commandePrint h1 { font-size: 16px; margin: 0 0 10px; color: #000; }
+  #commandePrint .pc-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  #commandePrint .pc-table th, #commandePrint .pc-table td {
+    border: 1px solid #555; padding: 3px 5px; text-align: left; vertical-align: top; color: #000;
+  }
+  #commandePrint .pc-table th { background: #e6e6e6; font-weight: 700; }
+  #commandePrint .pc-table tr { page-break-inside: avoid; }
+  #commandePrint .pc-camion { white-space: nowrap; }
+  #commandePrint .pc-client { font-weight: 700; }
+  #commandePrint .pc-total { text-align: center; font-weight: 700; }
+  #commandePrint .pc-note { font-weight: 400; font-size: 9.5px; color: #333; margin-top: 2px; font-style: italic; }
   .ligne-produit input.qte {
     width: 70px; background: var(--bg); border: 1px solid var(--border); color: var(--text);
     padding: 8px 10px; border-radius: 7px; font-size: 15px; text-align: center;
@@ -918,6 +939,7 @@
     <input class="search" id="search" placeholder="Rechercher un client…" oninput="rendreCommandes()">
     <span class="count" id="count"></span>
     <button class="btn btn-ghost" id="btnMasquerValidees" style="display:none;margin-left:0" onclick="basculerMasquerValidees()" title="Masquer ou afficher les lignes déjà validées"></button>
+    <button class="btn btn-ghost" id="btnImprimer" style="margin-left:0" onclick="imprimerCommandes()" title="Imprimer ou enregistrer le tableau de commande en PDF (rajouts regroupés, sans barré ni vert)">🖨 PDF</button>
     <button class="btn btn-ghost" id="btnPleinEcran" onclick="entrerPleinEcran()" title="Afficher les commandes en plein écran">⛶ Plein écran</button>
   </div>
 
@@ -929,7 +951,6 @@
     <button class="sous-onglet" data-vue="kys" onclick="changerVue('kys')">Kys</button>
     <button class="sous-onglet" data-vue="fec" onclick="changerVue('fec')">Fines / Easy / Plate / Coffrets</button>
     <button class="sous-onglet" data-vue="palettes" onclick="changerVue('palettes')">Palettes</button>
-    <button class="sous-onglet" id="sousOngletTraca" data-vue="tracabilite" onclick="changerVue('tracabilite')">Traçabilité</button>
   </div>
 
   <!-- Popover calendrier -->
@@ -973,6 +994,7 @@
 
 <!-- Zone d'impression dédiée pour la traçabilité -->
 <div id="tracaPrint"></div>
+<div id="commandePrint"></div>
 
 <!-- ================= PAGE TOTAUX VENTES ================= -->
 <div class="page" id="pageTotaux">
@@ -2696,6 +2718,73 @@
     window.print();
   }
   window.addEventListener("afterprint", () => document.body.classList.remove("impression-traca"));
+
+  // Impression / PDF du TABLEAU DE COMMANDE — version propre et SÉPARÉE (ne touche jamais au
+  // tableau live) : rajouts regroupés avec la commande initiale du même client, et aucun style
+  // de validation (ni barré, ni surlignage vert).
+  function imprimerCommandes() {
+    const liste = Object.entries(commandes)
+      .map(([id, c]) => ({ id, ...c }))
+      .filter(c => (c.journee || null) === journeeAffichee);
+
+    // Regroupement par client : la commande initiale + ses rajouts fusionnent en une seule ligne
+    const groupes = {};
+    const ordre = [];
+    for (const c of liste) {
+      const cle = slugClient(c.client || "");
+      if (!groupes[cle]) { groupes[cle] = { _camion: c.camion || "", _client: c.client || "", _notes: [] }; ordre.push(cle); }
+      const g = groupes[cle];
+      if (!c.rajout) { g._client = c.client || g._client; g._camion = c.camion || g._camion; } // l'initiale fixe nom + camion
+      else if (!g._camion) { g._camion = c.camion || ""; }
+      for (const cat of CATEGORIES) {
+        if (c[cat] && String(c[cat]).trim()) g[cat] = (g[cat] ? g[cat] + " " : "") + String(c[cat]).trim();
+      }
+      if (c.notes) for (const k in c.notes) { if (c.notes[k]) g._notes.push(String(c.notes[k])); }
+    }
+
+    // Tri identique au tableau : ordre des camions, puis nom du client
+    const lignes = ordre.map(k => groupes[k]).sort((a, b) => {
+      const na = numeroCamion(a._camion), nb = numeroCamion(b._camion);
+      if (na !== nb) return na - nb;
+      return (a._client || "").localeCompare(b._client || "", "fr");
+    });
+
+    const cats = CATEGORIES;
+    const thead = `<th>Camion</th><th>Client</th><th>Total</th>` + cats.map(cat => `<th>${LIBELLES_CAT[cat]}</th>`).join("");
+    const corps = lignes.map(g => {
+      const tot = totalBourriches(g);
+      const notesU = [...new Set(g._notes)];
+      const noteHtml = notesU.length ? `<div class="pc-note">${notesU.map(esc).join(" · ")}</div>` : "";
+      const tds = cats.map(cat => {
+        const lots = lotsDeCellule(g[cat] || "");
+        const contenu = lots.length
+          ? lots.map(l => esc(afficherLot(l))).join("<br>")
+          : (g[cat] ? esc(String(g[cat])) : "");
+        return `<td>${contenu}</td>`;
+      }).join("");
+      return `<tr><td class="pc-camion">${esc(g._camion)}</td><td class="pc-client">${esc(g._client)}${noteHtml}</td><td class="pc-total">${tot}</td>${tds}</tr>`;
+    }).join("");
+
+    const zone = document.getElementById("commandePrint");
+    zone.innerHTML = `<h1>Commandes — ${esc(journeeAffichee || "")} (${lignes.length} clients)</h1>`
+      + `<table class="pc-table"><thead><tr>${thead}</tr></thead><tbody>${corps}</tbody></table>`;
+
+    // Orientation paysage uniquement pour cette impression (table large)
+    let st = document.getElementById("printLandscape");
+    if (!st) {
+      st = document.createElement("style");
+      st.id = "printLandscape";
+      st.textContent = "@media print { @page { size: landscape; margin: 8mm; } }";
+      document.head.appendChild(st);
+    }
+    document.body.classList.add("impression-commande");
+    window.print();
+  }
+  window.addEventListener("afterprint", () => {
+    document.body.classList.remove("impression-commande");
+    const st = document.getElementById("printLandscape");
+    if (st) st.remove();
+  });
 
   // --- Plein écran : n'affiche que le sous-onglet actif (quel qu'il soit), cache tout le reste ---
   function entrerPleinEcran() {
