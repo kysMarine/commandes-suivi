@@ -817,13 +817,32 @@
      ce qui permet de pincer à 2 doigts pour dézoomer et voir tout le tableau d'un coup.
      Vaut AUSSI en plein écran (sinon le défilement interne rebloque le zoom). */
   @media (max-width: 1024px) {
-    .table-wrap,
+    /* Plein écran : tableau en défilement libre pour garder le pincer-zoomer */
     body.plein-ecran .table-wrap {
       overflow: visible;
       max-height: none;
       border-radius: 0;
       border-left: none;
       border-right: none;
+    }
+    /* Mode normal sur tablette/mobile : le défilement HORIZONTAL du large tableau reste
+       DANS le tableau (la page ne défile donc que verticalement). Ainsi la barre de recherche
+       ne part plus sur le côté et reste figée tout en haut. */
+    body:not(.plein-ecran) .table-wrap {
+      overflow-x: auto;
+      max-height: none;
+      border-radius: 0;
+      border-left: none;
+      border-right: none;
+    }
+    /* L'en-tête et les onglets défilent (on libère de la place) ; seule la barre de
+       recherche reste figée en haut. */
+    body.page-commandes:not(.plein-ecran) header,
+    body.page-commandes:not(.plein-ecran) nav.tabs { position: static; }
+    body.page-commandes:not(.plein-ecran) #pageCommandes > .toolbar {
+      top: 0 !important;
+      z-index: 9000;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.35);
     }
   }
 
