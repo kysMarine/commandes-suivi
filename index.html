@@ -2548,6 +2548,16 @@
   function rendreLotsColores(c, cat, texte) {
     const lots = lotsDeCellule(texte);
     const cc = cat ? " c-" + cat : "";
+    // Valeur LIBRE (coffrets, cadeaux, ou texte non « NxM ») : on l'affiche telle quelle
+    if (!lots.length) {
+      const t = String(texte || "").trim();
+      if (!t) return "";
+      const fait = (c.checks && c.checks[cat] === true) || lotValide(c, cat, t);
+      const codeLibre = (cat === "coffrets") ? "Coffrets" : null; // seul coffrets a un atelier
+      const dot = (codeLibre && c.checksAtelier && c.checksAtelier[codeLibre])
+        ? `<span class="atelier-dot" style="background:var(--c-${cat})" title="Validé en atelier"></span>` : "";
+      return `<span class="lot-pal"><span class="lot lot-b${cc}${fait ? " lot-fait" : ""}">${esc(t)}</span>${dot}</span>`;
+    }
     return lots.map((lot, i) => {
       const col = (i % 2 === 0) ? "lot-a" : "lot-b" + cc;
       const fait = lotValide(c, cat, lot);
@@ -2607,8 +2617,13 @@
   // remplies (dans cette vue) sont cochées en atelier.
   function vueProduitValidee(c, colsRef) {
     if (!colsRef) return false;
-    const cols = colsRef.filter(rc => morceauxParCode(c[rc.source], rc.code).length > 0);
-    return cols.length > 0 && cols.every(rc => codeValideAtelier(c, rc.code, morceauxParCode(c[rc.source], rc.code)));
+    // Colonnes remplies = celles qui ont une valeur (y compris les valeurs libres comme coffrets)
+    const cols = colsRef.filter(rc => String(c[rc.source] || "").trim().length > 0);
+    return cols.length > 0 && cols.every(rc => {
+      const lots = morceauxParCode(c[rc.source], rc.code);
+      // Lots « NxM » : validation par référence ; valeur libre : la case du code (coffrets) suffit
+      return lots.length ? codeValideAtelier(c, rc.code, lots) : !!(c.checksAtelier && c.checksAtelier[rc.code]);
+    });
   }
 
   // Tous les commentaires d'une commande pour une catégorie donnée (toutes ses références)
@@ -2858,13 +2873,34 @@
     // --- Liste filtrée par journée ---
     let liste = Object.entries(commandes)
       .map(([id, c]) => ({ id, ...c }))
-      .filter(c => (c.journee || null) === journeeAffichee)
-      .sort((a, b) => {
-        const na = numeroCamion(a.camion);
-        const nb = numeroCamion(b.camion);
-        if (na !== nb) return na - nb;
-        return (a.dateCreation || 0) - (b.dateCreation || 0);
-      });
+      .filter(c => (c.journee || null) === journeeAffichee);
+
+    // Regroupement par client : la commande initiale et ses rajouts restent collés, l'initiale
+    // d'abord puis les rajouts. L'ordre entre clients suit la date de création de l'initiale,
+    // et le camion de tri est celui de l'initiale (un rajout se place TOUJOURS sous son client).
+    const infoClient = {};
+    for (const c of liste) {
+      const k = slugClient(c.client || "");
+      const t = c.dateCreation || 0;
+      if (!infoClient[k]) infoClient[k] = { init: Infinity, any: Infinity, camion: c.camion || "", camionInit: null };
+      const g = infoClient[k];
+      if (t < g.any) g.any = t;
+      if (!c.rajout && t < g.init) { g.init = t; g.camionInit = c.camion || ""; }
+    }
+    const grpDe = c => infoClient[slugClient(c.client || "")] || { init: Infinity, any: 0, camion: c.camion || "", camionInit: null };
+    const posGrp = c => { const g = grpDe(c); return g.init !== Infinity ? g.init : g.any; };
+    const camGrp = c => { const g = grpDe(c); return g.camionInit != null ? g.camionInit : g.camion; };
+    liste.sort((a, b) => {
+      const na = numeroCamion(camGrp(a)), nb = numeroCamion(camGrp(b));
+      if (na !== nb) return na - nb;
+      const pa = posGrp(a), pb = posGrp(b);
+      if (pa !== pb) return pa - pb;
+      const ca = slugClient(a.client || ""), cb = slugClient(b.client || "");
+      if (ca !== cb) return ca < cb ? -1 : 1;           // garder les groupes ensemble
+      const ra = a.rajout ? 1 : 0, rb = b.rajout ? 1 : 0;
+      if (ra !== rb) return ra - rb;                      // initiale avant rajouts
+      return (a.dateCreation || 0) - (b.dateCreation || 0);
+    });
 
     // Filtre par type de produit (vues produit) : garder seulement celles ayant un produit dans ces colonnes
     if (vue.filtreCats) {
@@ -2986,7 +3022,18 @@
         for (const rc of colsRef) {
           const clsEtroit = rc.etroit ? " col-etroit" : "";
           const lots = morceauxParCode(c[rc.source], rc.code);
-          if (lots.length === 0) { cells += `<td class="${clsEtroit.trim()}"></td>`; continue; }
+          if (lots.length === 0) {
+            // Valeur LIBRE (ex. coffrets « 4 ») : afficher la valeur + une case de validation atelier
+            const brut = String(c[rc.source] || "").trim();
+            if (!brut) { cells += `<td class="${clsEtroit.trim()}"></td>`; continue; }
+            const v = !!(c.checksAtelier && c.checksAtelier[rc.code]);
+            cells += `<td class="cell-prod-check${clsEtroit}">
+                <label class="prod-wrap">
+                  <input type="checkbox" class="chk-prod chk-atelier" ${v ? "checked" : ""} onclick="cocherAtelier('${c.id}', '${rc.code}', this.checked)">
+                  <span class="${v ? "chk-coche-texte" : ""}"><div class="lot-bloc"><span class="lot lot-b c-${rc.source}">${esc(brut)}</span></div></span>
+                </label></td>`;
+            continue;
+          }
           // Contenu d'un lot (belle sélection + commentaire propres à la ligne)
           const infoLot = (lot) => {
             const key = rc.source + "|" + lot;
