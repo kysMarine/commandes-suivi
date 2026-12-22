@@ -1376,8 +1376,9 @@
       document.getElementById("tabBtnUsers").style.display = estAdmin ? "inline-block" : "none";
       document.getElementById("tabBtnClients").style.display = peutGererClients ? "inline-block" : "none";
       document.getElementById("btnNouvelleCommande").style.display = peutModifierCommandes ? "inline-block" : "none";
-      // Traçabilité réservée (pas les employés)
-      document.getElementById("sousOngletTraca").style.display = peutModifierCommandes ? "inline-block" : "none";
+      // (Onglet Traçabilité retiré — garde par sécurité si l'élément n'existe plus)
+      const stt = document.getElementById("sousOngletTraca");
+      if (stt) stt.style.display = peutModifierCommandes ? "inline-block" : "none";
       if (!peutModifierCommandes && vueCommandes === "tracabilite") changerVue("toutes");
       if (ecouteActive) rendreCommandes(); // réapplique les droits si le rôle a changé
       if (!ecouteActive) { ecouter(); ecouteActive = true; }
