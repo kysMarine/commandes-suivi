@@ -3623,11 +3623,15 @@
     document.getElementById(idOverlay).classList.remove("open");
   }
   document.querySelectorAll(".overlay").forEach(ov => {
+    // La fenêtre de commande ne se ferme PAS au clic à côté (pour ne pas perdre la saisie) :
+    // seuls « Annuler » et « Enregistrer » la ferment.
+    if (ov.id === "overlayCommande") return;
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.classList.remove("open"); });
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      document.querySelectorAll(".overlay.open").forEach(ov => ov.classList.remove("open"));
+      // Idem : Échap ne ferme pas la fenêtre de commande
+      document.querySelectorAll(".overlay.open").forEach(ov => { if (ov.id !== "overlayCommande") ov.classList.remove("open"); });
       fermerCalendrier();
     }
   });
