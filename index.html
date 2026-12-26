@@ -3023,9 +3023,12 @@
           const clsEtroit = rc.etroit ? " col-etroit" : "";
           const lots = morceauxParCode(c[rc.source], rc.code);
           if (lots.length === 0) {
-            // Valeur LIBRE (ex. coffrets « 4 ») : afficher la valeur + une case de validation atelier
+            // Fallback « valeur libre » (ex. coffrets « 4 ») UNIQUEMENT si la cellule entière
+            // n'a AUCUN lot au format « NxM ». Pour une catégorie normale (Étoiles…), une colonne
+            // de code sans correspondance doit rester VIDE (ne pas recopier toute la cellule).
             const brut = String(c[rc.source] || "").trim();
-            if (!brut) { cells += `<td class="${clsEtroit.trim()}"></td>`; continue; }
+            const estValeurLibre = brut && lotsDeCellule(brut).length === 0;
+            if (!estValeurLibre) { cells += `<td class="${clsEtroit.trim()}"></td>`; continue; }
             const v = !!(c.checksAtelier && c.checksAtelier[rc.code]);
             cells += `<td class="cell-prod-check${clsEtroit}">
                 <label class="prod-wrap">
